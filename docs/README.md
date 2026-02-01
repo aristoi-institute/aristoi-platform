@@ -22,6 +22,7 @@ Foundational documents that define *what we're building and why*. These evolve s
 
 | Document | Description | Status |
 |----------|-------------|--------|
+| `CORE_ABSTRACTION.md` | The fundamental pattern: fully inclusive collaboration toward shared goals | Active |
 | `CCRM.md` | Collaborative Consensus Reality Model - the core conceptual model | Active |
 | `CONTRIBUTION_SYSTEM.md` | How input flows into the CCRM (5-stage flow) | Active |
 | `QUERY_SYSTEM.md` | How information comes out, introspection rights | Active |
@@ -109,6 +110,7 @@ Add a completion note at the top of the moved document:
 
 ### What We Have Defined
 
+- **Core abstraction** - Fully inclusive collaboration toward shared goals (every project is an instance)
 - **CCRM conceptual model** - Knowledge graph with human-in-the-loop validation
 - **Contribution system** - 5-stage input flow (Expression → Confirmation)
 - **Query system** - Introspection rights, aperture-based depth
