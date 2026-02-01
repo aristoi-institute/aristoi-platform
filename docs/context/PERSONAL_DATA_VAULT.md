@@ -8,6 +8,33 @@ This is not a feature. It is a constraint on the entire system architecture.
 
 ---
 
+## Threat Model
+
+Before specifying crypto, we define what we're defending against:
+
+### Adversaries
+
+| Adversary | Capability | What We Defend |
+|-----------|------------|----------------|
+| **Aristoi (honest)** | Server access, code deployment | Cannot read vault data even if we wanted to |
+| **Aristoi (compromised)** | Server access, malicious code push | Vault data remains encrypted; code signing prevents silent updates |
+| **Aristoi insider** | Database access, logs | Zero knowledge: we never see plaintext or keys |
+| **Network attacker** | MITM, traffic analysis | End-to-end encryption; metadata padding |
+| **Device thief** | Physical device access | Encrypted at rest; key derived from user secret |
+| **Malware on device** | Memory access, keylogging | Out of scope (compromised device = game over) |
+| **State-level actor** | Legal compulsion, advanced resources | We cannot comply with decryption orders because we don't have keys |
+
+### Security Goals
+
+1. **Confidentiality**: Only the user can read their vault data
+2. **Integrity**: Tampering is detectable
+3. **Authenticity**: Data origin is verifiable
+4. **Forward secrecy**: Compromise of current keys doesn't expose past data
+5. **Zero knowledge**: Aristoi learns nothing from stored/transmitted ciphertext
+6. **Plausible deniability** (optional): Hidden volumes for sensitive data
+
+---
+
 ## Core Invariants
 
 These are non-negotiable:
@@ -19,443 +46,511 @@ User Activity → Encrypt with User Key → Local Vault → (optional) Share
                 Never goes to Aristoi server first
 ```
 
-Activity data is encrypted on the user's device before it touches any network. The vault exists locally. Backup/sync is the user's choice.
-
 ### 2. User Holds the Keys
-- Encryption keys are derived from user-controlled secrets
-- Aristoi does not have the keys
-- Aristoi cannot recover the keys
-- If user loses keys, data is lost (with recovery options they control)
+- Encryption keys derived from user-controlled secrets
+- Aristoi does not have keys, cannot recover keys, cannot compel recovery
+- Key loss = data loss (this is a feature)
 
 ### 3. Sharing is Explicit Action
-- No automatic sharing
-- No "opt-out" (must be opt-in)
-- Every share action requires affirmative user choice
-- Easy to share, but never accidental
+- No automatic sharing, no opt-out (must be opt-in)
+- Every share requires affirmative user action
+- Sharing uses zero-knowledge protocol (Aristoi receives data, not keys)
 
 ### 4. Sharing is Auditable
-- Every share event is logged in the vault
-- User can see: "On [date], I shared [data type] with [recipient]"
-- Audit log itself is in the vault, controlled by user
+- Every share event cryptographically logged
+- Audit log is part of the vault, tamper-evident
 
 ### 5. No Backdoors
-- Architecture is open source and auditable
-- Encryption happens client-side, in code the user can inspect
-- Server has no capability to decrypt
-- No "admin override" or "recovery key held by Aristoi"
-- If we can't prove we can't access it, we haven't built it right
+- Open source, reproducible builds, third-party audits
+- Cryptographic proof we cannot access data
+- No key escrow, no recovery keys, no admin override
 
 ---
 
-## Architecture
+## Cryptographic Architecture
 
-### Data Flow
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        User's Device                                │
-│                                                                     │
-│  ┌───────────────────────────────────────────────────────────────┐ │
-│  │  Experience Layer (any Aristoi app/interface)                 │ │
-│  │                                                               │ │
-│  │  Activity happens:                                            │ │
-│  │  - Page views, feature usage                                  │ │
-│  │  - Time spent, interaction patterns                           │ │
-│  │  - Errors encountered                                         │ │
-│  │  - Draft edits, abandoned inputs                              │ │
-│  └───────────────────────────────────────────────────────────────┘ │
-│                              │                                      │
-│                              ▼                                      │
-│  ┌───────────────────────────────────────────────────────────────┐ │
-│  │  Telemetry Collector (client-side)                            │ │
-│  │                                                               │ │
-│  │  - Collects activity events                                   │ │
-│  │  - Structures into standard format                            │ │
-│  │  - Adds timestamp, session context                            │ │
-│  │  - IMMEDIATELY encrypts with user key                         │ │
-│  └───────────────────────────────────────────────────────────────┘ │
-│                              │                                      │
-│                              ▼                                      │
-│  ┌───────────────────────────────────────────────────────────────┐ │
-│  │  Personal Data Vault (local encrypted storage)                │ │
-│  │                                                               │ │
-│  │  ┌─────────────────────────────────────────────────────────┐ │ │
-│  │  │  Encrypted Activity Log                                 │ │ │
-│  │  │  (IndexedDB / SQLite, AES-256-GCM encrypted)           │ │ │
-│  │  └─────────────────────────────────────────────────────────┘ │ │
-│  │  ┌─────────────────────────────────────────────────────────┐ │ │
-│  │  │  Share Audit Log                                        │ │ │
-│  │  │  "Shared X with Aristoi on Y"                          │ │ │
-│  │  └─────────────────────────────────────────────────────────┘ │ │
-│  │  ┌─────────────────────────────────────────────────────────┐ │ │
-│  │  │  Key Material (encrypted with user passphrase)          │ │ │
-│  │  └─────────────────────────────────────────────────────────┘ │ │
-│  └───────────────────────────────────────────────────────────────┘ │
-│                              │                                      │
-│                    (user chooses to share)                         │
-│                              │                                      │
-│                              ▼                                      │
-│  ┌───────────────────────────────────────────────────────────────┐ │
-│  │  Share Flow                                                   │ │
-│  │                                                               │ │
-│  │  1. User reviews what will be shared                          │ │
-│  │  2. User confirms (explicit action)                           │ │
-│  │  3. Data decrypted locally                                    │ │
-│  │  4. Sent to Aristoi (over TLS)                               │ │
-│  │  5. Share event logged to audit log                           │ │
-│  └───────────────────────────────────────────────────────────────┘ │
-│                              │                                      │
-└──────────────────────────────┼──────────────────────────────────────┘
-                               │
-                               ▼
-                ┌───────────────────────────┐
-                │    Aristoi Server         │
-                │    (receives only what    │
-                │     user explicitly       │
-                │     chose to share)       │
-                └───────────────────────────┘
-```
-
-### Key Management
+### Primitives
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        Key Derivation                               │
-│                                                                     │
-│  User provides:                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  Option A: Passphrase                                        │   │
-│  │  "correct horse battery staple"                              │   │
-│  │                                                               │   │
-│  │  Option B: Hardware key (WebAuthn/FIDO2)                     │   │
-│  │  YubiKey, phone biometric, etc.                              │   │
-│  │                                                               │   │
-│  │  Option C: Passphrase + Hardware (2-factor)                  │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-│                              │                                      │
-│                              ▼                                      │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  Key Derivation Function (Argon2id)                          │   │
-│  │                                                               │   │
-│  │  - High memory cost (resist GPU attacks)                     │   │
-│  │  - Salt stored locally (unique per user)                     │   │
-│  │  - Derives 256-bit master key                                │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-│                              │                                      │
-│                              ▼                                      │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  Master Key → Derived Keys                                   │   │
-│  │                                                               │   │
-│  │  - Vault Encryption Key (for activity data)                  │   │
-│  │  - Audit Log Key (for share audit)                           │   │
-│  │  - Backup Encryption Key (if user enables backup)            │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-│                                                                     │
-│  ARISTOI NEVER SEES:                                               │
-│  - The passphrase                                                   │
-│  - The master key                                                   │
-│  - Any derived keys                                                 │
-│  - The salt (unless user shares backup with us)                    │
-└─────────────────────────────────────────────────────────────────────┘
+Symmetric Encryption:     XChaCha20-Poly1305
+                          - 256-bit key
+                          - 192-bit nonce (no reuse risk)
+                          - AEAD (authenticated encryption)
+
+Key Derivation:           Argon2id
+                          - Memory: 1 GiB (adjustable based on device)
+                          - Iterations: 4
+                          - Parallelism: 4
+                          - Output: 256 bits
+                          - Salt: 256 bits, random per user
+
+Asymmetric Encryption:    X25519 + XChaCha20-Poly1305 (libsodium crypto_box)
+                          - For sharing: encrypt to recipient's public key
+                          - User generates keypair, public key can be shared
+
+Digital Signatures:       Ed25519
+                          - For audit log integrity
+                          - For code signing verification
+
+Hash Function:            BLAKE3
+                          - For content hashing, Merkle trees
+                          - Fast, secure, no length extension
+
+Key Agreement:            X25519
+                          - For multi-device sync
+                          - For sharing with Aristoi
 ```
 
-### What Gets Collected
+### Key Hierarchy
 
-Activity data is structured but comprehensive:
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           KEY HIERARCHY                                     │
+│                                                                             │
+│  User Secret (passphrase + optional hardware key)                          │
+│         │                                                                   │
+│         ▼                                                                   │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  Argon2id(secret, salt, 1GiB, 4 iterations, 4 parallel)             │   │
+│  │  → Master Key (256 bits)                                            │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│         │                                                                   │
+│         ├─── HKDF-BLAKE3(master, "vault-encryption")                       │
+│         │         → Vault Root Key                                          │
+│         │                │                                                  │
+│         │                ├─── Per-record keys (derived from root + record ID)
+│         │                │                                                  │
+│         │                └─── Record Key = HKDF(root, record_id)           │
+│         │                                                                   │
+│         ├─── HKDF-BLAKE3(master, "audit-signing")                          │
+│         │         → Audit Signing Key (Ed25519 seed)                       │
+│         │                                                                   │
+│         ├─── HKDF-BLAKE3(master, "identity-keypair")                       │
+│         │         → User Identity Keypair (X25519 + Ed25519)               │
+│         │                                                                   │
+│         ├─── HKDF-BLAKE3(master, "backup-encryption")                      │
+│         │         → Backup Key (for encrypted exports)                     │
+│         │                                                                   │
+│         └─── HKDF-BLAKE3(master, "key-rotation-N")                         │
+│                   → Rotation keys (for forward secrecy)                    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
 
-```typescript
-interface ActivityEvent {
-  // Identity
-  id: string                    // UUID, generated client-side
-  session_id: string            // Links events in a session
-  timestamp: number             // Unix ms
+### Per-Record Encryption
 
-  // What happened
-  event_type: string            // 'page_view', 'feature_use', 'error', etc.
-  event_data: object            // Type-specific payload
+Each record is encrypted independently with a derived key:
 
-  // Context (optional, user can disable)
-  duration_ms?: number          // How long on page/feature
-  interaction_count?: number    // Clicks, keypresses, etc.
+```
+Record Encryption:
+  record_id = random_bytes(16)
+  record_key = HKDF-BLAKE3(vault_root_key, record_id)
+  nonce = random_bytes(24)  // XChaCha20 uses 24-byte nonce
+  ciphertext = XChaCha20-Poly1305.encrypt(record_key, nonce, plaintext, aad)
 
-  // Never collected
-  // - Keystrokes or input content (unless explicitly part of contribution)
-  // - Clipboard data
-  // - Other tabs/apps
-  // - Location (unless user explicitly shares)
+  AAD (Additional Authenticated Data):
+    - record_id
+    - timestamp
+    - record_type
+    - schema_version
+
+  Stored: { record_id, nonce, ciphertext, aad_hash }
+```
+
+### Forward Secrecy via Key Rotation
+
+To limit exposure from key compromise:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         KEY ROTATION                                        │
+│                                                                             │
+│  Rotation Epoch: Weekly (configurable)                                     │
+│                                                                             │
+│  epoch_key[N] = HKDF(master_key, "rotation-epoch-" || N)                   │
+│                                                                             │
+│  Records created in epoch N are encrypted with epoch_key[N]                │
+│                                                                             │
+│  Old epoch keys can be:                                                    │
+│  1. Kept (full history access)                                             │
+│  2. Deleted (forward secrecy - old data unrecoverable)                    │
+│  3. Re-encrypted to new key (migration)                                    │
+│                                                                             │
+│  User chooses policy:                                                       │
+│  - "Keep everything" (default)                                             │
+│  - "Secure delete after N days"                                            │
+│  - "Re-encrypt monthly"                                                    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Integrity Protection
+
+Merkle tree over all records:
+
+```
+                          Root Hash
+                         /         \
+                   Hash(L)          Hash(R)
+                   /    \           /     \
+              Hash(A)  Hash(B)  Hash(C)  Hash(D)
+                |        |        |        |
+             Record A  Record B  Record C  Record D
+
+- Root hash signed with audit signing key
+- Any tampering invalidates root
+- Inclusion proofs possible (prove record exists without revealing others)
+- Root hash included in share receipts (proves what was shared)
+```
+
+### Metadata Protection
+
+Ciphertext should not leak information:
+
+```
+Padding:
+  - All records padded to fixed sizes: 256B, 1KB, 4KB, 16KB, 64KB
+  - Record size class chosen to fit content
+  - Padding is random bytes
+
+Timing:
+  - Encryption/decryption in constant time (use libsodium)
+  - No early-exit on validation failure
+
+Storage:
+  - Record IDs are random, not sequential
+  - Timestamps encrypted (not in AAD for storage, only for auth)
+  - File sizes uniform within size class
+```
+
+---
+
+## Sharing Protocol
+
+Zero-knowledge sharing: Aristoi receives data but never keys.
+
+### Aristoi Public Key
+
+```
+Aristoi publishes:
+  - Research public key (X25519): for sharing research data
+  - Telemetry public key (X25519): for sharing usage data
+  - Public keys are pinned in client code
+  - Key rotation announced publicly, old keys deprecated gracefully
+```
+
+### Share Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         SHARE PROTOCOL                                      │
+│                                                                             │
+│  1. User selects data to share                                             │
+│                                                                             │
+│  2. Client decrypts selected records locally                               │
+│                                                                             │
+│  3. Client generates ephemeral X25519 keypair                              │
+│     ephemeral_secret, ephemeral_public = crypto_box_keypair()              │
+│                                                                             │
+│  4. Client computes shared secret with Aristoi public key                  │
+│     shared_secret = crypto_box_beforenm(aristoi_public, ephemeral_secret)  │
+│                                                                             │
+│  5. Client encrypts data to Aristoi                                        │
+│     share_ciphertext = crypto_box_easy(plaintext, nonce, shared_secret)    │
+│                                                                             │
+│  6. Client creates share envelope:                                         │
+│     {                                                                       │
+│       ephemeral_public: ...,     // Aristoi needs this to decrypt         │
+│       nonce: ...,                                                          │
+│       ciphertext: ...,                                                     │
+│       share_id: ...,             // For correlation                        │
+│       timestamp: ...,                                                       │
+│       user_signature: ...        // Proves user authorized this           │
+│     }                                                                       │
+│                                                                             │
+│  7. Client sends envelope to Aristoi over TLS                              │
+│                                                                             │
+│  8. Aristoi decrypts with their private key                                │
+│     shared_secret = crypto_box_beforenm(ephemeral_public, aristoi_secret)  │
+│     plaintext = crypto_box_open_easy(ciphertext, nonce, shared_secret)     │
+│                                                                             │
+│  9. Client logs share event to local audit log                             │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+Properties:
+  - Aristoi never sees user's vault keys
+  - Ephemeral keys provide forward secrecy for shares
+  - User signature proves consent (non-repudiation)
+  - TLS provides transport security
+```
+
+### Audit Log
+
+```
+Audit Entry (signed):
+{
+  entry_id: random_uuid(),
+  timestamp: unix_ms(),
+  action: "share",
+  recipient: "aristoi-research",
+  recipient_key_fingerprint: "...",
+  data_summary: {
+    record_count: 169,
+    record_types: ["page_view", "feature_use", "error"],
+    time_range: { start: ..., end: ... }
+  },
+  merkle_root_at_share: "...",      // Proves what vault contained
+  records_shared_ids: [...],         // Which records were shared
+  content_hash: "BLAKE3(...)",       // Hash of shared plaintext
+  user_signature: "Ed25519(...)"     // Proves user authorized
 }
 
-// Examples:
-{ event_type: 'page_view', event_data: { page: '/projects/alpha' } }
-{ event_type: 'contribution_started', event_data: { sphere: 'board' } }
-{ event_type: 'contribution_abandoned', event_data: { after_ms: 30000 } }
-{ event_type: 'error', event_data: { code: 'NETWORK_TIMEOUT' } }
-{ event_type: 'feature_used', event_data: { feature: 'complexity_toggle', value: 'simple' } }
-```
-
-### The Share Flow (Detailed)
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Share Request Initiated                         │
-│                                                                     │
-│  Trigger: User clicks "Share activity data with Aristoi"           │
-│           or responds to periodic "Want to help us improve?"        │
-└─────────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Step 1: Review Screen                           │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  "You're about to share activity data with Aristoi"          │   │
-│  │                                                               │   │
-│  │  What will be shared:                                         │   │
-│  │  ├── 127 page view events                                    │   │
-│  │  ├── 34 feature usage events                                 │   │
-│  │  ├── 8 error events                                          │   │
-│  │  └── Session timing data                                      │   │
-│  │                                                               │   │
-│  │  Time range: Jan 15 - Jan 22, 2026                           │   │
-│  │                                                               │   │
-│  │  [View Details] [Download Copy]                              │   │
-│  │                                                               │   │
-│  │  This data helps us:                                          │   │
-│  │  - Find bugs and errors                                       │   │
-│  │  - Understand which features work well                        │   │
-│  │  - Improve accessibility                                      │   │
-│  │                                                               │   │
-│  │  [Cancel]                        [Share with Aristoi]        │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Step 2: Confirmation                            │
-│                                                                     │
-│  User must take explicit action:                                    │
-│  - Click/tap confirmation button                                    │
-│  - Or enter passphrase (higher security option)                    │
-│  - Or biometric confirmation (if available)                        │
-│                                                                     │
-│  NOT accepted:                                                      │
-│  - Timer-based auto-accept                                          │
-│  - Single click from notification                                   │
-│  - API call without user presence                                   │
-└─────────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Step 3: Local Processing                        │
-│                                                                     │
-│  1. Decrypt selected data from vault (using user's key)            │
-│  2. Generate share receipt:                                         │
-│     {                                                               │
-│       share_id: "share-uuid-here",                                 │
-│       timestamp: 1706000000000,                                    │
-│       recipient: "aristoi",                                        │
-│       event_count: 169,                                            │
-│       time_range: { start: ..., end: ... },                        │
-│       data_hash: "sha256-of-shared-data"                           │
-│     }                                                               │
-│  3. Append receipt to audit log (encrypted)                        │
-└─────────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Step 4: Transmission                            │
-│                                                                     │
-│  - Data sent over TLS to Aristoi endpoint                          │
-│  - Receipt ID included for correlation                              │
-│  - Server acknowledges receipt                                      │
-│  - Local UI confirms: "Shared successfully. Receipt: [id]"         │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Audit Log (User's View)
-
-The user can always see what they've shared:
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Your Sharing History                                               │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  Jan 22, 2026 - Shared with Aristoi                         │   │
-│  │  169 activity events (Jan 15-22)                            │   │
-│  │  Receipt: share-abc123                                       │   │
-│  │  [View what was shared] [Download copy]                      │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐   │
-│  │  Jan 8, 2026 - Shared with Aristoi                          │   │
-│  │  84 activity events (Jan 1-8)                               │   │
-│  │  Receipt: share-def456                                       │   │
-│  │  [View what was shared] [Download copy]                      │   │
-│  └─────────────────────────────────────────────────────────────┘   │
-│                                                                     │
-│  Total shared: 253 events across 2 shares                          │
-│  Vault contains: 1,247 events (994 not shared)                     │
-└─────────────────────────────────────────────────────────────────────┘
+Audit log is:
+  - Append-only (cryptographically enforced)
+  - Each entry signs previous entry's hash (chain)
+  - Cannot delete or modify without detection
 ```
 
 ---
 
-## Backup & Recovery
+## Hardware Key Support
 
-### User-Controlled Backup
-
-The vault can be backed up, but backup is also encrypted and user-controlled:
+For users who want stronger authentication:
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Backup Options                                  │
-│                                                                     │
-│  Option 1: Export encrypted backup file                            │
-│  - User downloads .vault file                                       │
-│  - Encrypted with their key                                         │
-│  - They store wherever they want                                    │
-│                                                                     │
-│  Option 2: Sync to user's cloud storage                            │
-│  - Connect to Dropbox/iCloud/Google Drive                          │
-│  - Encrypted vault syncs automatically                              │
-│  - Aristoi never has access to their cloud                         │
-│                                                                     │
-│  Option 3: Aristoi-hosted encrypted backup                         │
-│  - We store encrypted blob                                          │
-│  - We do NOT have the key                                          │
-│  - User can retrieve and decrypt locally                           │
-│  - We cannot read it, ever                                         │
-└─────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         HARDWARE KEY INTEGRATION                            │
+│                                                                             │
+│  Supported:                                                                 │
+│  - FIDO2/WebAuthn security keys (YubiKey, etc.)                            │
+│  - Platform authenticators (Touch ID, Windows Hello)                        │
+│  - Smart cards (PIV)                                                        │
+│                                                                             │
+│  Key Wrapping Mode:                                                         │
+│  1. Master key encrypted with hardware-bound key                           │
+│  2. Hardware key required to unwrap master key                             │
+│  3. Passphrase can be secondary factor or recovery                         │
+│                                                                             │
+│  Secret Derivation Mode:                                                    │
+│  1. Hardware key contributes entropy to key derivation                     │
+│  2. master = Argon2id(passphrase || hmac(hw_secret, salt))                │
+│  3. Both factors required                                                   │
+│                                                                             │
+│  Recovery:                                                                  │
+│  - User can set up recovery codes (encrypted with passphrase)              │
+│  - Recovery codes can unwrap master key if hardware key lost               │
+│  - This is optional and user-controlled                                    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Recovery
+---
+
+## Multi-Device Sync
+
+If user wants vault on multiple devices:
 
 ```
-If user loses device but has:
-├── Passphrase → Can recover from any backup
-├── Backup file → Restore to new device with passphrase
-└── Nothing → Data is lost (this is a feature, not a bug)
-
-If user forgets passphrase:
-├── No recovery possible from Aristoi
-├── If they shared data before, we have that copy
-└── Vault data is cryptographically lost
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         MULTI-DEVICE SYNC                                   │
+│                                                                             │
+│  Approach: Device-to-device encrypted sync (no server plaintext)           │
+│                                                                             │
+│  Device Pairing:                                                            │
+│  1. New device generates keypair                                            │
+│  2. User authenticates on new device (passphrase + optional HW key)        │
+│  3. New device displays pairing code (derived from public key)             │
+│  4. User enters pairing code on existing device                            │
+│  5. Existing device encrypts vault export to new device's public key       │
+│  6. Transfer via:                                                           │
+│     - Local network (peer-to-peer)                                         │
+│     - Aristoi relay (encrypted, we can't read)                             │
+│     - User's cloud storage                                                  │
+│                                                                             │
+│  Ongoing Sync:                                                              │
+│  - Devices exchange encrypted deltas                                        │
+│  - Conflict resolution: last-write-wins or manual                          │
+│  - Each device has full copy (no server-side storage required)            │
+│                                                                             │
+│  Aristoi-Hosted Relay (Optional):                                          │
+│  - We provide encrypted blob storage                                        │
+│  - E2E encrypted: we see ciphertext only                                   │
+│  - User can delete anytime                                                  │
+│  - We cannot read, modify, or selectively delete                           │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
-
-**We cannot help recover lost keys. This is intentional.**
-
-If we could recover keys, we would have a backdoor. We don't have a backdoor.
 
 ---
 
 ## Implementation
 
-### Technologies
+### Libraries
 
 ```
-Client-side:
-├── Web Crypto API (encryption, key derivation)
-├── Argon2id (via argon2-browser WASM)
-├── IndexedDB (encrypted vault storage)
-├── Optional: SQLite via sql.js (for complex queries)
+Primary: libsodium (via libsodium.js for web)
+  - XChaCha20-Poly1305: crypto_aead_xchacha20poly1305_ietf_*
+  - X25519: crypto_box_*
+  - Ed25519: crypto_sign_*
+  - Argon2id: crypto_pwhash_*
+  - Random: randombytes_buf
+  - Constant-time comparison: sodium_memcmp
 
-Encryption:
-├── AES-256-GCM (symmetric encryption)
-├── Each record encrypted individually (not whole DB)
-├── Random IV per encryption operation
-├── Authentication tag prevents tampering
+Supplementary:
+  - BLAKE3: via @noble/hashes or official WASM
+  - HKDF: crypto_kdf_* in libsodium or @noble/hashes
 
-Key Derivation:
-├── Argon2id with high memory cost
-├── Minimum: 64MB memory, 3 iterations
-├── Salt: 16 bytes, randomly generated per user
+Storage:
+  - IndexedDB for web
+  - SQLCipher for native (mobile/desktop)
 ```
 
-### Code Structure
+### Argon2id Parameters
+
+Minimum parameters (adjust up based on device capability):
 
 ```
-src/
-├── lib/
-│   └── vault/
-│       ├── crypto.ts        # Encryption primitives
-│       ├── keys.ts          # Key derivation, storage
-│       ├── storage.ts       # IndexedDB wrapper
-│       ├── collector.ts     # Activity event collection
-│       ├── share.ts         # Share flow logic
-│       └── audit.ts         # Audit log management
-├── components/
-│   └── vault/
-│       ├── UnlockPrompt.svelte
-│       ├── ShareReview.svelte
-│       ├── AuditLog.svelte
-│       └── BackupRestore.svelte
+Interactive (unlock vault):
+  - Memory: 1 GiB
+  - Iterations: 4
+  - Parallelism: 4
+  - Time target: 1-3 seconds on modern device
+
+If device is constrained (low-end mobile):
+  - Memory: 256 MiB (absolute minimum)
+  - Iterations: 8 (compensate for lower memory)
+  - Parallelism: 2
+  - Must warn user about reduced security
+
+Sensitive operations (key rotation, export):
+  - Memory: 2 GiB
+  - Iterations: 6
+  - Can take longer (5-10 seconds acceptable)
 ```
 
-### Verification
+### Code Verification
 
-The architecture must be verifiable:
+```
+Build Process:
+  1. Open source repository (auditable)
+  2. Reproducible builds (deterministic output)
+  3. Build artifacts signed with Aristoi release key
+  4. Release key fingerprint published, pinned in multiple locations
 
-1. **Open source** - All client code is public and auditable
-2. **No obfuscation** - Build process is transparent
-3. **Reproducible builds** - Anyone can verify the deployed code matches source
-4. **Network inspection** - Users can verify no data leaves unencrypted
-5. **Third-party audit** - We should get a security audit
+Client Verification:
+  1. Client can verify its own code hash
+  2. Hash compared against signed manifest
+  3. Mismatch = refuse to unlock vault
+
+Subresource Integrity:
+  - All scripts loaded with SRI hashes
+  - CSP prevents inline scripts
+  - No dynamic code loading
+```
 
 ---
 
-## What This Means for Aristoi
+## What We Cannot Do
 
-### We Get Less Data
-Yes. That's the point.
+These are **cryptographic guarantees**, not policies:
 
-We only get activity data that users explicitly choose to share. This will be less than if we collected automatically. But:
-- The data we get is higher quality (users who care enough to share)
-- We have clear consent (legal and ethical)
-- Users trust us more (because we earned it)
-- We can ask for what we need (rather than hoovering everything)
+1. **We cannot read vault data** - We don't have the keys
+2. **We cannot recover lost keys** - No key escrow, no backdoor
+3. **We cannot comply with decryption orders** - We lack capability
+4. **We cannot silently update client** - Code signing and verification
+5. **We cannot access shares after the fact** - Ephemeral keys, forward secrecy
+6. **We cannot modify audit logs** - Cryptographic chaining
 
-### We Ask, Not Take
-
-```
-Instead of:
-  "We collect telemetry to improve your experience" (buried in ToS)
-
-We do:
-  "Hey, you used the complexity toggle 47 times this week.
-   That's really useful for us to know - it helps us prioritize
-   making that feature better. Want to share that with us?"
-   [Share this] [Not now] [Never ask about this]
-```
-
-### Research Participation
-
-For formal research (like the IDD & AI Usage Study), the vault becomes the mechanism:
-
-1. Participant uses the tool normally
-2. Activity goes to their vault
-3. At consent points, we ask: "Want to contribute this to the study?"
-4. They review and share
-5. We have clean, consented research data
-6. IRB is happy, participants are respected
+If we could do any of these, the architecture would be broken.
 
 ---
 
-## Red Lines (What We Never Do)
+## Verification & Audit
 
-1. **Never transmit unencrypted activity data** - Not even to ourselves
-2. **Never hold user keys** - Not in escrow, not in backup, not anywhere
-3. **Never auto-share** - No "share by default" settings
-4. **Never dark-pattern the share flow** - No confusing UI, no guilt trips
-5. **Never correlate vault data with identity without consent** - If shared data is anonymized, we keep it that way
-6. **Never sell or share with third parties** - Shared data is for Aristoi's improvement only
+### Self-Audit
+
+Users can verify their vault integrity:
+
+```
+Verify Command:
+  1. Recompute Merkle tree from all records
+  2. Verify root matches signed root
+  3. Verify audit log chain (each entry signs previous)
+  4. Report any inconsistencies
+
+Runs automatically on unlock, manually on demand.
+```
+
+### Third-Party Audit
+
+We commit to:
+1. Annual security audit by independent firm
+2. Publish audit reports publicly
+3. Bug bounty program for crypto issues
+4. Respond to security disclosures within 48 hours
+
+---
+
+## Limitations & Honest Caveats
+
+### What This Doesn't Protect Against
+
+1. **Compromised device** - If device has malware, game over
+2. **User coercion** - If user is forced to unlock, we can't help
+3. **Weak passphrase** - Argon2id helps but can't fix "password123"
+4. **Side channels** - Theoretical attacks on crypto implementations
+5. **Future cryptanalysis** - If XChaCha20 is broken, old data at risk
+
+### What We Recommend
+
+1. **Strong passphrase** - 6+ random words (diceware)
+2. **Hardware key** - Especially for high-risk users
+3. **Regular backups** - User-controlled, encrypted
+4. **Device security** - Full disk encryption, updates, etc.
+
+---
+
+## Data Flow Summary
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                USER DEVICE                                  │
+│                                                                             │
+│  Activity ──► Collect ──► Encrypt (user key) ──► Vault (local)            │
+│                                                                             │
+│                                     │                                       │
+│                          User chooses to share                              │
+│                                     │                                       │
+│                                     ▼                                       │
+│                                                                             │
+│  Decrypt (local) ──► Encrypt (to Aristoi pubkey) ──► Send                 │
+│         │                                               │                   │
+│         └──► Log to audit ◄─────────────────────────────┘                  │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+                        ┌───────────────────────────┐
+                        │     ARISTOI SERVER        │
+                        │                           │
+                        │  Receives:                │
+                        │  - Ciphertext (can decrypt│
+                        │    with our private key)  │
+                        │                           │
+                        │  Never has:               │
+                        │  - User vault keys        │
+                        │  - Unshared data          │
+                        │  - Ability to compel more │
+                        └───────────────────────────┘
+```
 
 ---
 
 ## Open Questions
 
-1. **Mobile implementation** - IndexedDB works, but native apps need different approach
-2. **Key rotation** - How do users change their passphrase?
-3. **Multi-device** - How does vault sync across user's devices?
-4. **Granular sharing** - Can users share some event types but not others?
-5. **Aggregate sharing** - Can users share statistics without raw events?
+1. **Plausible deniability** - Hidden volumes? Duress passwords?
+2. **Quantum resistance** - Migrate to post-quantum when standards mature?
+3. **Secure enclaves** - Use TEE where available (SGX, TrustZone)?
+4. **Key ceremonies** - How do we generate and protect Aristoi's keys?
+5. **Revocation** - If Aristoi private key is compromised, how do we rotate?
