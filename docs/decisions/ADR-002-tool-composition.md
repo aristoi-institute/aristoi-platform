@@ -123,21 +123,95 @@ Decidim is interesting (used by Barcelona for participatory budgeting) but way t
 
 ---
 
-### 5. Notifications/Activity (All of them)
+### 5. Outbound Channels & Integrations
+
+**What we need:**
+- Meet people where they are (not force them into the app)
+- SMS, Telegram, Signal, email, etc.
+- Trust-based: "if you trust us not to spam you" (we would fucking never)
+- Task-appropriate: simple questions can go through simple channels
+- User controls which channels, for what
+
+**Existing options:**
+
+| Tool | Pros | Cons | CCRM Fit |
+|------|------|------|----------|
+| **Twilio** | SMS, voice, mature | Cost per message, vendor lock-in | Medium |
+| **Telegram Bot API** | Free, good API, rich formatting | Requires Telegram account | High |
+| **Signal** | Privacy-focused | Limited bot support | High |
+| **ntfy.sh** | Simple push notifications, self-hostable | Limited to notifications | Medium |
+| **Apprise** | Unified notification library (50+ services) | Just a library, no UI | High |
+
+**Assessment:** Apprise is interesting—it's a Python library that abstracts 50+ notification services. We could use it as the outbound gateway and let users configure their preferred channels.
+
+The key insight: **the channel is part of the aperture**. A complex update might need the full web UI. A simple "yes/no?" can be SMS. A status summary could be... a talking head of lettuce.
+
+**Recommendation:**
+- MVP: In-app + email only
+- Phase 2: Add Telegram, SMS via abstraction layer
+- Design: Channel selection is user-controlled, task-appropriate
+
+---
+
+### 6. Rendering Flexibility (The Lettuce Principle)
+
+**What we need:**
+- Same CCRM content, radically different presentations
+- Text, audio, video, guided, ambient
+- "Accurately but uselessly summarized" is a valid aperture
+- Presentation is a choice, not a constraint
+
+**The Lettuce Example:**
+> "You have the document accurately but uselessly summarized in a short clip of a talking head of lettuce who keeps looking down at his notes on the podium through his reading glasses."
+
+This is the aperture concept pushed to its absurd (correct) conclusion. The content is the same. The rendering serves different purposes:
+- Detailed text for the person who needs to act on it
+- Simple summary for someone checking in
+- Playful video for someone who needs the information but in a lower-stakes format
+- Audio for someone who can't look at a screen
+
+**Implementation approach:**
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     CCRM Content (Stable)                       │
+│  "Project Alpha decision: approved with concerns noted"         │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+         ┌────────────────────┼────────────────────┐
+         ▼                    ▼                    ▼
+┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
+│  Detailed View  │  │  Simple View    │  │  Lettuce View   │
+│  Full text,     │  │  "Approved!"    │  │  🥬📋👓         │
+│  all context,   │  │  One sentence.  │  │  (video/audio   │
+│  history, refs  │  │                 │  │   summary)      │
+└─────────────────┘  └─────────────────┘  └─────────────────┘
+```
+
+**Renderers as plugins:**
+- Text renderers (simple, standard, detailed)
+- Audio renderers (TTS, with personality options)
+- Video renderers (future: generated summaries)
+- Ambient renderers (status lights, subtle notifications)
+
+**Recommendation:** Design rendering as a pluggable layer from day one. MVP has text renderers only. But the architecture should allow a lettuce.
+
+---
+
+### 7. Notifications/Activity
 
 **What we need:**
 - Notify on relevant activity
 - User controls what they get notified about
-- Multiple channels (in-app, email, push)
+- Multiple channels (see Outbound Channels above)
 - Respect for attention (no engagement hacking)
 
 **Assessment:** This is almost always custom-built. No good standalone notification service that respects our principles.
 
-**Recommendation:** Build into the app. Start with in-app only. Email in Phase 2.
+**Recommendation:** Build into the app. Start with in-app only. Email in Phase 2. Integrate with channel abstraction layer.
 
 ---
 
-### 6. Authentication
+### 8. Authentication
 
 **What we need:**
 - Secure session management
@@ -159,7 +233,7 @@ Decidim is interesting (used by Barcelona for participatory budgeting) but way t
 
 ---
 
-### 7. Database/Storage
+### 9. Database/Storage
 
 **What we need:**
 - Relational data for CCRM model
@@ -215,11 +289,15 @@ You mentioned video games for onboarding and collaborative action. Relevant patt
 - Introspection views
 - Task management (as CCRM artifacts)
 - Basic messaging (in-sphere)
+- Pluggable rendering layer (text renderers for MVP)
+- Channel abstraction (email for MVP)
 
 ### Integrate Later (Phase 2-3)
 - Matrix for richer real-time communication
 - CryptPad or similar for document collaboration
-- Email service for notifications
+- Outbound channels: SMS (Twilio), Telegram, Signal
+- Channel abstraction via Apprise or similar
+- Audio/video renderers (TTS, the lettuce)
 - Local-first sync (PowerSync/Electric)
 
 ### Fork If Needed
@@ -245,6 +323,13 @@ You mentioned video games for onboarding and collaborative action. Relevant patt
 │  │  - Game-inspired onboarding                                  │   │
 │  └─────────────────────────────────────────────────────────────┘   │
 │  ┌─────────────────────────────────────────────────────────────┐   │
+│  │  Rendering Layer (Pluggable)                                 │   │
+│  │  - Text renderers (simple/standard/detailed)                 │   │
+│  │  - Audio renderers (TTS, personality)                        │   │
+│  │  - Video renderers (future: the lettuce)                     │   │
+│  │  - Ambient renderers (status lights, subtle)                 │   │
+│  └─────────────────────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────────────────────┐   │
 │  │  CCRM Core (Custom)                                          │   │
 │  │  - Contribution storage & processing                         │   │
 │  │  - Query & retrieval                                         │   │
@@ -255,13 +340,14 @@ You mentioned video games for onboarding and collaborative action. Relevant patt
 │  │  Data Layer (PostgreSQL + Drizzle)                           │   │
 │  └─────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────┘
-            │                    │                    │
-            ▼                    ▼                    ▼
-    ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
-    │   Matrix     │    │   CryptPad   │    │  PowerSync   │
-    │ (Phase 2)    │    │  (Phase 3)   │    │  (Phase 3)   │
-    │  Real-time   │    │   Docs       │    │  Local-first │
-    └──────────────┘    └──────────────┘    └──────────────┘
+       │              │                    │                    │
+       ▼              ▼                    ▼                    ▼
+┌────────────┐ ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│  Outbound  │ │   Matrix     │    │   CryptPad   │    │  PowerSync   │
+│  Channels  │ │ (Phase 2)    │    │  (Phase 3)   │    │  (Phase 3)   │
+│  (Phase 2) │ │  Real-time   │    │   Docs       │    │  Local-first │
+│ SMS/TG/etc │ └──────────────┘    └──────────────┘    └──────────────┘
+└────────────┘
 ```
 
 ---
