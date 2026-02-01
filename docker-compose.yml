@@ -1,0 +1,119 @@
+# Aristoi Platform - Docker Compose Configuration
+#
+# This is a scaffold. It will evolve as we make technology decisions.
+# Current status: placeholder with intent
+#
+# Design constraints applied:
+# - Self-hostable (no required external services)
+# - Local-first friendly (db is for sync, not primary storage)
+# - Separable layers (experience can swap without touching data)
+# - Simple to run (one command to start)
+
+version: '3.8'
+
+services:
+  # ==========================================================================
+  # The Web Application
+  # ==========================================================================
+  # Technology: TBD (SvelteKit, Next.js, Remix - to be evaluated)
+  # Responsibility: Experience layer - renders content, handles interaction
+  #
+  # Constraints:
+  # - Accessible (WCAG 2.1 AA)
+  # - Complexity apertures (same data, different renderings)
+  # - Works offline (at least read-only)
+  #
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://aristoi:aristoi@db:5432/aristoi
+    depends_on:
+      - db
+    volumes:
+      - ./src:/app/src  # Hot reload for development
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+    #   interval: 30s
+    #   timeout: 10s
+    #   retries: 3
+
+  # ==========================================================================
+  # The Database (Sync Target)
+  # ==========================================================================
+  # Technology: PostgreSQL
+  # Responsibility: Sync target for local-first architecture
+  #
+  # Note: This is NOT the primary data store for users. User data lives
+  # local-first on their devices. This is the coordination point for sync.
+  #
+  # Constraints:
+  # - Data at rest encrypted
+  # - User can delete their data (and it actually deletes)
+  # - Audit trail for access
+  #
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aristoi
+      POSTGRES_PASSWORD: aristoi  # TODO: secrets management before production
+      POSTGRES_DB: aristoi
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"  # Expose for development; remove in production
+    # healthcheck:
+    #   test: ["CMD-SHELL", "pg_isready -U aristoi"]
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 5
+
+  # ==========================================================================
+  # Future: Background Workers
+  # ==========================================================================
+  # Responsibility: Async tasks, CCRM processing, notifications
+  #
+  # Not implemented yet. Placeholder for when we need:
+  # - Email digests
+  # - CCRM aggregation (Phase 3)
+  # - Audit log processing
+  #
+  # worker:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.worker
+  #   depends_on:
+  #     - db
+  #   environment:
+  #     - DATABASE_URL=postgresql://aristoi:aristoi@db:5432/aristoi
+
+volumes:
+  postgres_data:
+
+# ==========================================================================
+# Notes for Future Development
+# ==========================================================================
+#
+# When we add local-first sync (Automerge, Yjs, etc.):
+# - May need a sync server component
+# - Consider WebSocket support for real-time
+#
+# When we add BYOAI:
+# - Users configure their own AI endpoints
+# - No AI runs server-side by default
+# - May need API gateway for provider abstraction
+#
+# When we add email:
+# - SMTP relay or service integration
+# - User consent required for any email
+#
+# Security before production:
+# - Proper secrets management (not env vars in compose file)
+# - TLS termination (reverse proxy or service mesh)
+# - Network isolation between services
+# - Rate limiting
+# - Audit logging

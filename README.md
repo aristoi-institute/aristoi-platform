@@ -1,78 +1,121 @@
 # Aristoi Platform
 
-**Board Participation Tooling for Inclusive Governance**
+**Internal Collaboration & Governance Tooling**
 
-The Aristoi Institute's first project: building governance infrastructure that enables full, substantive participation for board members with Intellectual and Developmental Disabilities.
+The Aristoi Institute's internal platform for team collaboration, project management, and inclusive governance. Also a laboratory for testing concepts that will inform later projects.
 
-## The Problem
+## What This Is
 
-Standard board governance is structurally exclusionary:
-- Long PDF documents assume certain reading speeds and styles
-- Rapid verbal debate favors quick verbal processors
-- Complex jargon assumes shared professional background
-- Synchronous-only formats exclude those who need processing time
+A collaboration space for the Aristoi team (board, advisors, contractors, volunteers) to:
+- See what projects exist and their status
+- Understand what they need to do
+- Request support or feedback
+- Contribute ideas and updates
+- Participate in governance decisions
 
-These patterns turn the mandate for inclusion into a token gesture.
+**User range**: From Clay Shirky to a smart young adult with Down syndrome with an associate's degree. The system must serve both without condescending to either.
 
-## The Solution
+## The First Project Is Itself
 
-**Governance Scaffolding**: accessible decision briefs, asynchronous deliberation mechanisms, pre-meeting simulation protocols, and multi-modal communication pathways that allow members with IDD to hold real power, not token seats.
+The first thing this tool will be used to collaborate on is building this tool. This is intentional:
+- The MVP must be good enough for people with IDD to participate in building the MVP
+- Feedback loops are immediate
+- The "playtest aesthetic" applies: it should feel worthwhile and welcoming even while unfinished
 
 ## Project Status
 
 **Phase 0: Foundation** (Current)
+- Core philosophy and technical constraints documented
+- MVP specification drafted
+- Technology decisions pending
 
-We are deliberately growing this from the seed:
-1. Gaming through initial use cases
-2. Establishing foundational principles
-3. Understanding necessary components
-4. Building the simplest viable solution for each piece
+See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full roadmap.
 
 ## Repository Structure
 
 ```
 aristoi-platform/
-├── CLAUDE.md              # Development philosophy & guidance for Claude Code
-├── README.md              # This file
-├── PROJECT_PLAN.md        # Phased development roadmap
+├── CLAUDE.md                    # Development philosophy & AI guidance
+├── README.md                    # This file
+├── PROJECT_PLAN.md              # Phased development roadmap
+├── docker-compose.yml           # Container orchestration (scaffold)
+├── Dockerfile                   # Application container (placeholder)
 ├── docs/
-│   ├── use-cases/         # Documented use cases and user stories
-│   ├── principles/        # Foundational design principles
-│   └── decisions/         # Architecture Decision Records
-└── src/                   # Implementation (when we get there)
+│   ├── TECHNICAL_CONSTRAINTS.md # All extracted constraints
+│   ├── MVP_SPEC.md              # Feature specifications
+│   ├── use-cases/               # User scenarios
+│   ├── principles/              # Foundational principles & red lines
+│   ├── decisions/               # Architecture Decision Records
+│   └── research/                # Best practices research
+└── src/                         # Implementation (pending)
 ```
 
-## Working With This Project
+## Getting Started
 
-This project is designed to be developed using Claude Code (Anthropic's CLI tool).
+### Prerequisites
+
+- Docker and Docker Compose
+- Node.js 20+ (for local development)
+
+### Development Setup
 
 ```bash
 # Clone the repository
 git clone <repo-url>
 cd aristoi-platform
 
-# The CLAUDE.md file provides context for AI-assisted development
+# Start services (once we have something to run)
+docker compose up
+
+# The app will be at http://localhost:3000
+```
+
+Note: The Docker setup is currently a scaffold. See `docker-compose.yml` for the intended architecture.
+
+### Working with Claude Code
+
+This project is designed for AI-assisted development. The CLAUDE.md file provides context for Claude Code sessions.
+
+```bash
+# Start a Claude Code session
+claude
+
+# The CLAUDE.md will be automatically loaded as context
 ```
 
 ## Philosophy
 
-**The Aristoi Principle**: Disability is Expertise. People with disabilities are the advanced pilots of human cognitive adaptation. We follow their lead.
+### The Aristoi Principle
+Disability is Expertise. People with disabilities are the advanced pilots of human cognitive adaptation. We follow their lead.
 
-**Prosthetics, Not Oracles**: We build cognitive prosthetics (scaffolds that augment agency) rather than oracles (black boxes that replace cognition).
+### Prosthetics, Not Oracles
+We build cognitive prosthetics (scaffolds that augment agency) rather than oracles (black boxes that replace cognition).
 
-**Best Practices Before Technology**: Adopt approaches from organizations doing inclusion correctly and joyfully. Technology amplifies—it should amplify good patterns.
+### The Playtest Aesthetic
+Like Slay the Spire's development: the system should feel playable and worthwhile before it's polished. Placeholders are charming, not broken. Participation feels valuable now, not "once it's done."
 
-## The Larger Context
+## Key Documents
 
-This is **Project 0** of the Aristoi Institute. It serves as:
-- The operational foundation for our own governance
-- A laboratory for Collaborative Consensus Reality Models
-- A testing ground for UI/UX patterns to be used in Project 2 (IEP Navigator) and beyond
+- **[CLAUDE.md](CLAUDE.md)** - Philosophy, constraints, and guidance for development
+- **[PROJECT_PLAN.md](PROJECT_PLAN.md)** - Phased roadmap and MVP features
+- **[docs/TECHNICAL_CONSTRAINTS.md](docs/TECHNICAL_CONSTRAINTS.md)** - All technical constraints
+- **[docs/MVP_SPEC.md](docs/MVP_SPEC.md)** - Feature specifications and user stories
+- **[docs/principles/](docs/principles/)** - Foundational principles and red lines
+
+## The Red Lines
+
+Things we will not build:
+1. **Surveillance tools** - No behavioral tracking or compliance monitoring
+2. **Management interfaces** - No dashboards for institutions to monitor users
+3. **Virtual institutions** - No technologies that turn a home into a facility
+4. **Data grabs** - No centralized storage without explicit, revocable consent
+
+See [docs/principles/](docs/principles/) for the full ethical charter.
 
 ## Contributing
 
-This project is in early formation. If you're interested in contributing, please reach out to the Aristoi Institute.
+This project is in early formation. The first users are collaborators in building it. If you're interested in contributing, reach out to the Aristoi Institute.
 
 ## License
 
-TBD - This project is under development by the Aristoi Institute.
+Open source (specific license TBD). The Aristoi Institute defaults to permissive OSS licenses as part of the Commons Approach.

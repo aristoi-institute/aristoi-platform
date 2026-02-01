@@ -171,6 +171,7 @@ A working platform where the Aristoi team can:
 
 | Need | Candidates | Evaluation criteria |
 |------|------------|---------------------|
+| Container orchestration | Docker Compose | Required - simple, self-hostable, reproducible |
 | Local-first sync | CRDTs (Automerge, Yjs), Replicache, PowerSync | Conflict resolution, offline support |
 | Web framework | SvelteKit, Next.js, Remix | Accessibility, simplicity, SSR |
 | Data layer | SQLite (local), Postgres (sync target) | Local-first compatibility |
@@ -178,7 +179,19 @@ A working platform where the Aristoi team can:
 | AI integration | API abstraction over multiple providers | BYOAI requirement |
 | Hosting | Self-hostable first, managed option | Data sovereignty |
 
+**Decided**: Docker Compose for development and deployment orchestration.
+
 **Decision needed**: Build custom vs. adapt existing platform (Notion, Linear, etc.) vs. hybrid.
+
+### The Bootstrap Problem
+
+The first thing this tool will be used to collaborate on is itself. This creates a constraint:
+
+- The MVP must be good enough for people with IDD to participate in building the MVP
+- The tool's first project is Project 0: building inclusive governance tooling
+- Feedback loops are immediate - if the tool fails its users, they'll tell us while using it
+
+This is a feature, not a bug. It enforces discipline.
 
 ---
 

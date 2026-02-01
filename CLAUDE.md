@@ -175,6 +175,27 @@ Design for service, not impression. No theater of intelligence. No features that
 ### 8. Task-Complete Quiescence
 When your work is done, the tool is done with you. No engagement loops, no manufactured activity, no feeds to scroll. The tool respects your time by releasing you.
 
+### 9. The Playtest Aesthetic (Slay the Spire / Balatro Model)
+
+The first thing this tool will be used to build is itself. The users are collaborators, not QA.
+
+**What this means:**
+- The system should feel *playable* and *worthwhile* before it's polished
+- Use intentionally charming placeholders (like Slay the Spire's hand-drawn card art during development)
+- "Work in progress" is the aesthetic, not an apology
+- Build in small discoveries of delight (like Balatro's "wait, these combine?")
+- Participation feels valuable *now*, not "once it's done"
+
+**The recursive constraint:**
+- The MVP must be good enough for people with IDD to participate in building the MVP
+- If the tool fails its users, they'll tell us while using it
+- This is a feature, not a bug
+
+**Placeholder philosophy:**
+- Placeholders should be honest ("this will be better") and charming ("but it's kind of cute")
+- Never broken, just unfinished
+- The unfinished state invites contribution, not criticism
+
 ---
 
 ## Working in This Repository
