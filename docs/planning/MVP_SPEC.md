@@ -10,6 +10,56 @@ The Minimum Viable Product (MVP) is an internal collaboration platform for the A
 
 ---
 
+## Phase 0: Expert Feedback Collection (FIRST PRIORITY)
+
+**The recursive constraint**: The first thing this tool builds is itself.
+
+Before general board participation features, the system must prove it works by enabling expert review of the system itself. This is UC-001 and the foundational use case.
+
+### Why Phase 0 Comes First
+
+1. **Proves the aperture system**: If a busy security expert can quickly find security-relevant materials, complexity apertures work
+2. **Proves the contribution system**: If a disability expert can give credited, sourced feedback, contributions work
+3. **Proves provenance**: If expert feedback is permanently attributed and traceable, the CCRM foundation works
+4. **Creates immediate value**: We need these reviews anyway—building the tool to collect them is the tool
+
+### Phase 0 Success Criteria
+
+- [ ] Security expert completes meaningful review in <1 hour without prior context
+- [ ] Disability/IDD expert completes meaningful review in <1 hour without prior context
+- [ ] Both experts' feedback is permanently attributed with provenance
+- [ ] Both experts can see each other's feedback (cross-domain visibility)
+- [ ] Feedback lifecycle is visible (captured → triaged → addressed → validated)
+- [ ] Review coverage is visible ("Security: 60% reviewed")
+
+### Phase 0 Features Required
+
+| Feature | Description |
+|---------|-------------|
+| Domain-specific landing pages | Security expert sees security materials first |
+| Expert contribution flow | Low-friction, no account required for initial review |
+| Attribution & credit | Permanent, contributor-controlled credit preferences |
+| Feedback types | Finding, Concern, Question, Suggestion, Endorsement |
+| Feedback lifecycle tracking | Expert can see what happened to their feedback |
+| Review coverage dashboard | What's been reviewed, what hasn't, by whom |
+
+### Phase 0 Deliverables
+
+1. **Expert Review Interface** - Domain-specific entry points (security, disability, privacy, accessibility, architecture)
+2. **Contribution Capture** - Structured feedback with provenance
+3. **Triage Dashboard** - Team view of incoming expert feedback
+4. **Coverage Report** - What's been reviewed, gaps remaining
+
+See: [UC-001: Expert Feedback Collection](../tactical/use-cases/UC-001-EXPERT-FEEDBACK.md)
+
+---
+
+## Phase 1: Board Participation (Current MVP Scope)
+
+The features below become Phase 1, built on the foundation proven in Phase 0.
+
+---
+
 ## User Personas
 
 ### Persona 1: The Power User
@@ -337,7 +387,15 @@ The following are explicitly not in MVP:
 
 ## Success Criteria
 
-### Must Have (MVP is not done without these)
+### Phase 0 Gate (Must pass before Phase 1)
+
+- [ ] Expert review interface deployed
+- [ ] At least one security expert has completed review with attributed feedback
+- [ ] At least one disability expert has completed review with attributed feedback
+- [ ] Feedback provenance verified (can trace any feedback to source)
+- [ ] Team has triaged and addressed (or documented) initial expert findings
+
+### Phase 1 Must Have (MVP is not done without these)
 
 - [ ] All projects visible with basic info
 - [ ] Task list functional for at least one project
@@ -376,9 +434,20 @@ The following are explicitly not in MVP:
 
 ## Next Steps
 
+### Phase 0 (Expert Feedback - First)
+
+1. Build expert review landing pages (domain-specific views of existing docs)
+2. Build contribution capture (attributed feedback with provenance)
+3. Build triage dashboard (team view of incoming feedback)
+4. Recruit first security expert, collect feedback
+5. Recruit first disability expert, collect feedback
+6. Triage and address initial findings
+7. Iterate review interface based on expert experience
+
+### Phase 1 (Board Participation - After Phase 0 Gate)
+
 1. Answer open design questions with stakeholders
 2. Validate user stories with potential users
-3. Choose technology stack (see PROJECT_PLAN.md)
-4. Build first vertical slice (one project, basic task list, one update)
-5. Test with users across persona spectrum
-6. Iterate based on observations
+3. Build first vertical slice (one project, basic task list, one update)
+4. Test with users across persona spectrum
+5. Iterate based on observations

@@ -50,8 +50,9 @@ Specs and plans currently being developed. Move to `/completed` when finalized.
 
 | Document | Description | Status |
 |----------|-------------|--------|
-| `MVP_SPEC.md` | MVP feature scope and requirements | In Progress |
+| `MVP_SPEC.md` | MVP feature scope and requirements (Phase 0 + Phase 1) | In Progress |
 | `SYSTEM_REQUIREMENTS.md` | Derived system requirements from CCRM model | In Progress |
+| `PROJECT_ASSESSMENT.md` | Coherence, feasibility, gaps, risks | Active |
 
 ---
 
@@ -61,7 +62,8 @@ Concrete implementation work: use cases, research, technical spikes.
 
 | Document | Description | Status |
 |----------|-------------|--------|
-| `use-cases/` | Specific user scenarios | In Progress |
+| `use-cases/UC-001-EXPERT-FEEDBACK.md` | Expert feedback collection (Phase 0, first priority) | Active |
+| `use-cases/` | Other user scenarios | In Progress |
 | `research/` | Research protocols and findings | In Progress |
 
 ---
@@ -113,17 +115,20 @@ Add a completion note at the top of the moved document:
 - **Consent model** - Explicit, auditable, revocable, re-optable
 - **Personal Data Vault** - Encrypted user-controlled telemetry
 - **Backend architecture** - Hybrid Event-Sourced API (recommended)
+- **Phase 0 use case** - Expert feedback collection (UC-001)
 
 ### What's In Progress
 
-- MVP scope definition
+- MVP scope definition (Phase 0 + Phase 1)
 - System requirements derivation
 - Technology stack finalization
+- Project coherence assessment
 
 ### What's Not Started
 
-- Implementation
-- User testing
+- Phase 0 implementation (expert feedback collection)
+- Phase 1 implementation (board participation)
+- Expert recruitment
 - Deployment infrastructure
 
 ---

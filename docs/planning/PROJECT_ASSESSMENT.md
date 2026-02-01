@@ -27,6 +27,7 @@ The project has a **strong conceptual foundation** with clear principles and a n
 | Personal Data Vault crypto | ✅ Complete | Serious threat model, strong primitives |
 | Backend architecture options | ✅ Complete | 5 options with clear trade-offs |
 | Data model (entities) | ✅ Complete | User, Sphere, Contribution, ConsentRecord |
+| Phase 0 use case (expert feedback) | ✅ Complete | UC-001: First use case, proves system works |
 
 ### ⚠️ What's Partially Defined
 
@@ -269,10 +270,11 @@ The project has a **strong conceptual foundation** with clear principles and a n
 
 ### Immediate
 
-1. **Reconcile data models** - SYSTEM_REQUIREMENTS vs PROBABILISTIC_MODELS
-2. **Spec schema evolution** - Concrete rules for type emergence
-3. **Spec confidence updates** - Concrete Bayesian update rules
-4. **Define cross-sphere permissions** - Before implementation starts
+1. **Build Phase 0 (expert feedback collection)** - First use case, proves foundation works
+2. **Reconcile data models** - SYSTEM_REQUIREMENTS vs PROBABILISTIC_MODELS
+3. **Spec schema evolution** - Concrete rules for type emergence
+4. **Spec confidence updates** - Concrete Bayesian update rules
+5. **Define cross-sphere permissions** - Before implementation starts
 
 ### Before Implementation
 
@@ -301,4 +303,4 @@ The project is **feasible for MVP** if:
 
 **Key risk:** The ambition to serve users "from Clay Shirky to Down syndrome" is the hardest part. Technology can be built. Inclusive UX that doesn't condescend is a design challenge that requires iteration with real users, not just specs.
 
-**Recommendation:** Start implementation with smallest possible scope, get real users immediately, iterate from reality not theory.
+**Recommendation:** Start with Phase 0 (expert feedback collection) - the system's first job is making itself reviewable. If experts can use the tool to critique the tool, everything else follows.
