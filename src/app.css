@@ -1,0 +1,137 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Aristoi Platform - Base Styles
+ *
+ * Design principles:
+ * - Accessible by default (WCAG 2.1 AA)
+ * - Warm and welcoming, not clinical
+ * - Honest about being a work in progress
+ */
+
+@layer base {
+	/* Accessible focus states - visible for all users */
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-primary-500;
+	}
+
+	/* Ensure text is readable */
+	body {
+		@apply text-gray-800 bg-gray-50 antialiased;
+		font-feature-settings: "kern" 1;
+	}
+
+	/* Headings with good contrast */
+	h1, h2, h3, h4, h5, h6 {
+		@apply text-gray-900 font-semibold;
+	}
+
+	/* Links are obviously links */
+	a {
+		@apply text-primary-600 underline decoration-primary-300 underline-offset-2
+		       hover:text-primary-700 hover:decoration-primary-500
+		       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500;
+	}
+}
+
+@layer components {
+	/*
+	 * Complexity apertures
+	 * Two modes: simple (default for new users) and detailed
+	 */
+
+	.view-simple .detail-only {
+		@apply hidden;
+	}
+
+	.view-detailed .simple-only {
+		@apply hidden;
+	}
+
+	/* Card component - the main container */
+	.card {
+		@apply bg-white rounded-xl shadow-sm border border-gray-200
+		       hover:shadow-md transition-shadow duration-200;
+	}
+
+	.card-header {
+		@apply px-5 py-4 border-b border-gray-100;
+	}
+
+	.card-body {
+		@apply px-5 py-4;
+	}
+
+	/* Status indicators */
+	.status-badge {
+		@apply inline-flex items-center px-2.5 py-1 rounded-full text-sm font-medium;
+	}
+
+	.status-active {
+		@apply bg-green-100 text-green-800;
+	}
+
+	.status-pending {
+		@apply bg-amber-100 text-amber-800;
+	}
+
+	.status-planning {
+		@apply bg-blue-100 text-blue-800;
+	}
+
+	/* Button styles */
+	.btn {
+		@apply inline-flex items-center justify-center px-4 py-2 rounded-lg
+		       font-medium transition-colors duration-150
+		       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2;
+	}
+
+	.btn-primary {
+		@apply btn bg-primary-600 text-white
+		       hover:bg-primary-700
+		       focus-visible:ring-primary-500;
+	}
+
+	.btn-secondary {
+		@apply btn bg-gray-100 text-gray-700
+		       hover:bg-gray-200
+		       focus-visible:ring-gray-500;
+	}
+
+	.btn-ghost {
+		@apply btn bg-transparent text-gray-600
+		       hover:bg-gray-100
+		       focus-visible:ring-gray-500;
+	}
+
+	/* Form inputs */
+	.input {
+		@apply block w-full rounded-lg border-gray-300
+		       focus:border-primary-500 focus:ring-primary-500
+		       text-gray-900 placeholder-gray-400;
+	}
+
+	/* Placeholder charm - honest about work in progress */
+	.placeholder-charm {
+		@apply border-2 border-dashed border-gray-300 rounded-xl p-6
+		       bg-gray-50 text-gray-500 text-center;
+	}
+
+	.placeholder-charm::before {
+		content: "🚧 ";
+	}
+
+	.placeholder-charm::after {
+		content: " (coming soon!)";
+		@apply text-gray-400 italic;
+	}
+}
+
+@layer utilities {
+	/* Screen reader only - but not hidden from screen readers */
+	.sr-only-focusable:focus {
+		@apply not-sr-only;
+	}
+}

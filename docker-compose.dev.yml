@@ -1,0 +1,24 @@
+# Aristoi Platform - Development Overrides
+#
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# For development, it's often easier to just run:
+#   npm install
+#   npm run dev
+#
+# This file is for when you want the full stack in containers.
+
+version: '3.8'
+
+services:
+  app:
+    build:
+      target: deps  # Stop at deps stage, don't build production
+    command: npm run dev -- --host 0.0.0.0
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - .:/app
+      - /app/node_modules  # Don't override node_modules with host
+    healthcheck:
+      disable: true  # Dev server restarts frequently

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Aristoi logo - stylized 'A' with a human figure suggestion -->
+  <!-- Placeholder art - charming, honest about being work in progress -->
+  <rect width="32" height="32" rx="6" fill="#0c87eb"/>
+  <path d="M16 6 L8 26 L12 26 L14 20 L18 20 L20 26 L24 26 L16 6 Z" fill="white"/>
+  <circle cx="16" cy="10" r="2" fill="#fbbf24"/>
+</svg>
