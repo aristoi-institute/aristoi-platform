@@ -1948,3 +1948,59 @@ Notes:
 - The vault must be built, deployed, and operated as an isolated system
 - Data Intake Service lives in MAIN APP but only activates when vault is ready
 ```
+
+---
+
+## Documentation Evolution
+
+These planning documents are implementation-first. The goal is to evolve toward **value-first documentation**.
+
+### Current State (Planning Docs)
+
+```
+HOW (technical)
+├── Datastores
+├── Services
+├── Architecture
+└── Build order
+```
+
+### Target State (Product Docs)
+
+```
+WHY (values - readable by anyone)
+├── What we believe
+├── What we won't build (red lines)
+├── How we treat your data
+├── What "done" looks like for you
+│
+└── [How we achieve this →] links to...
+
+HOW (technical - for those who want depth)
+├── Architecture decisions (ADRs)
+├── Service specifications
+├── Security implementation
+│
+└── [← Why we made this choice] links back to values
+```
+
+### The Aperture Principle Applied to Docs
+
+Just as the product has complexity apertures, documentation should too:
+
+| Audience | Entry Point | Depth Available |
+|----------|-------------|-----------------|
+| User | "What this does for you" | Can drill into how |
+| Contributor | "What we believe" | Can drill into specs |
+| Operator | "How to run this" | Can drill into why |
+
+**Values establish the test:** When someone asks "should we add X?", the values doc answers it. The technical docs show how to implement what passes the test.
+
+### Migration Path
+
+1. Extract values from CLAUDE.md into standalone values doc
+2. Restructure planning docs to link back to values
+3. Each technical decision references the value it serves
+4. ADRs become "here's how we achieve [value]"
+
+This is a future effort - current planning docs serve their purpose for now.
