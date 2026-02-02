@@ -966,14 +966,33 @@ list(user_id, filters?) → record_metadata[]
 
 **Provides:**
 ```
+// Core vault operations
 initialize(user_secret) → vault_client
 store(record) → record_id
 retrieve(record_id) → plaintext_record
 retrieve_all(filters?) → plaintext_record[]
-share(record_ids, recipient_public_key) → share_envelope
+
+// Historical opt-in sharing (retroactive consent)
+share(share_request) → share_receipt
+  share_request: {
+    scope: {
+      time_range: { start: date, end: date },  // "Jan 1 to Mar 15"
+      record_types: string[],                   // "usage", "errors"
+      purpose: string                           // "research", "improvement"
+    },
+    recipient_public_key: bytes,
+    expiry?: date                              // optional auto-expire
+  }
+revoke_sharing() → void                        // stops future sharing only
+
+// Key management
 rotate_keys() → void
 export_backup() → encrypted_backup_bundle
 import_backup(backup_bundle, user_secret) → void
+
+// Audit
+get_share_history() → share_receipt[]          // what was shared, when, to whom
+verify_vault_integrity() → integrity_report
 ```
 
 **Consumes:**
@@ -993,6 +1012,107 @@ import_backup(backup_bundle, user_secret) → void
 - Epoch rotation handler
 
 **Standalone:** Yes - can test with mock vault service
+
+---
+
+## Data Sovereignty Policies
+
+These policies govern how user data flows between vault, main application, and CCRM.
+
+### Historical Opt-In Sharing
+
+Users can share data retroactively. Trust builds over time.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         RETROACTIVE CONSENT                                 │
+│                                                                             │
+│  User accumulates data in vault (encrypted, private)                       │
+│                    ↓                                                        │
+│  User decides to share (any time, any scope)                               │
+│                    ↓                                                        │
+│  Share scoped by: time range, record types, purpose                        │
+│                    ↓                                                        │
+│  Client decrypts → re-encrypts to Aristoi key → sends                      │
+│                    ↓                                                        │
+│  Share receipt logged to vault (tamper-evident)                            │
+│                                                                             │
+│  Key properties:                                                            │
+│  • No pressure at onboarding (decide later)                                │
+│  • History preserved (cautious users don't lose data)                      │
+│  • Trust earned (Aristoi must demonstrate before users share)              │
+│  • Granular (share month 2, not month 1 or 3)                              │
+│  • Reversible (stop sharing anytime, keep your data)                       │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Revocation vs. Deletion
+
+**Revocation** = stop future sharing. Your data stays in vault.
+
+**Deletion** = remove you from the system. Different scope.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         DELETION MODEL                                      │
+│                                                                             │
+│  What we DELETE on request:                                                │
+│  ├── Vault data (all encrypted blobs)                                      │
+│  ├── Account and profile                                                   │
+│  ├── Raw contributions (attribution removed)                               │
+│  ├── Personal identifiers                                                  │
+│  └── Direct records of activity                                            │
+│                                                                             │
+│  What REMAINS (cannot delete):                                             │
+│  ├── Knowledge the system learned from you                                 │
+│  ├── Aggregate patterns your data contributed to                           │
+│  ├── Decisions influenced by your input                                    │
+│  ├── CCRM nodes synthesized from your contributions                        │
+│  └── Downstream effects of your participation                              │
+│                                                                             │
+│  The line: We remove YOU. We don't give back what we LEARNED.              │
+│                                                                             │
+│  There will still be a you-shaped hole in the knowledge graph.             │
+│  Can't be helped. We live in a society.                                    │
+│  You don't own what other people learn from you.                           │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Data Flow Summary
+
+```
+User Activity
+     │
+     ▼
+┌─────────────────┐
+│  Vault Client   │  ← Encrypts with user key (client-side)
+│  Library        │
+└─────────────────┘
+     │ encrypted blob
+     ▼
+┌─────────────────┐
+│  Vault Service  │  ← Stores ciphertext (zero-knowledge)
+│  (Sequestered)  │
+└─────────────────┘
+     │
+     │ User chooses to share (explicit action)
+     │
+     ▼
+┌─────────────────┐
+│  Main Aristoi   │  ← Receives shared data (decrypts with Aristoi key)
+│  Application    │
+└─────────────────┘
+     │
+     │ Contributes to shared understanding
+     │
+     ▼
+┌─────────────────┐
+│  CCRM Graph     │  ← Synthesizes with others' contributions
+│                 │     Identity can be removed; influence persists
+└─────────────────┘
+```
 
 ---
 
