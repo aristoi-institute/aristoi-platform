@@ -403,6 +403,107 @@ Audit log is:
 
 ---
 
+## Historical Opt-In Sharing
+
+The sequestered vault architecture enables a powerful trust-building pattern: **retroactive consent**.
+
+### The Pattern
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     TRUST BUILDS OVER TIME                                  │
+│                                                                             │
+│  Day 1: User starts using system                                           │
+│         → Data accumulates in vault (private, encrypted)                   │
+│         → Aristoi cannot see any of it                                     │
+│                                                                             │
+│  Month 3: User decides "I trust Aristoi with my usage patterns"           │
+│           → User can share HISTORICAL data from months 1-3                 │
+│           → Or just month 2                                                │
+│           → Or just specific record types                                  │
+│                                                                             │
+│  Month 6: User revokes sharing                                             │
+│           → Future data stops being shared                                 │
+│           → Past shares are time-boxed (Aristoi keeps what was shared)    │
+│           → New data accumulates privately again                           │
+│                                                                             │
+│  Month 12: User decides to share again                                     │
+│            → Can share months 7-12 (the gap period)                        │
+│            → Or start fresh from now                                       │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Why This Matters
+
+1. **No pressure at onboarding** - User doesn't need to decide about data sharing when they first sign up
+2. **History is preserved** - Data isn't lost just because user was cautious initially
+3. **Trust is earned** - Aristoi must demonstrate trustworthiness before users share
+4. **Reversible** - Users can stop sharing anytime without losing their data
+5. **Granular** - Share specific time periods, not all-or-nothing
+
+### Share Scopes
+
+Users can scope their shares by:
+
+```
+Time Range:
+  - "Share everything from [date] to [date]"
+  - "Share last 30 days"
+  - "Share since I started"
+  - "Share only going forward"
+
+Record Type:
+  - "Share usage patterns but not content"
+  - "Share errors/bugs I encountered"
+  - "Share feature usage but not timing"
+
+Purpose:
+  - "Share for research purposes"
+  - "Share for product improvement"
+  - "Share for my support team"
+```
+
+### Revocation Model
+
+```
+When user revokes sharing:
+
+1. Future data stops being shared immediately
+2. Already-shared data is NOT deleted from Aristoi
+   (We promised research continuity, data integrity)
+3. User's audit log shows exactly what was shared and when
+4. User can see "Share #47: Jan 1 - Mar 15, usage patterns, research purpose"
+
+Why not delete on revoke?
+- Research integrity requires stable datasets
+- User already consented to that specific share
+- Revocation means "stop NEW sharing," not "rewrite history"
+- If user wants deletion: separate GDPR-style request (we comply)
+```
+
+### Implementation Notes
+
+```
+Share Request includes:
+{
+  scope: {
+    time_range: { start: "2026-01-01", end: "2026-03-15" },
+    record_types: ["usage", "errors"],
+    purpose: "research"
+  },
+  expiry: "2027-03-15",  // Optional: share auto-expires
+  user_signature: "..."
+}
+
+Aristoi stores:
+- The shared data (decrypted, in research database)
+- The share receipt (proves what was shared, when, by whom)
+- The scope and purpose (can only use for stated purpose)
+```
+
+---
+
 ## Hardware Key Support
 
 For users who want stronger authentication:

@@ -1346,6 +1346,90 @@ interface RenderedContent {
 
 ---
 
+## Client Application Architecture
+
+The core user experience is a **native application** (not a website). The app embeds web views for flexibility.
+
+### Why Native App
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         NATIVE APP MODEL                                    │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     NATIVE APP SHELL                                   │ │
+│  │                                                                        │ │
+│  │  • Authentication flow (linked to system keychain)                    │ │
+│  │  • Vault client library (key derivation, encryption)                  │ │
+│  │  • Offline support                                                     │ │
+│  │  • Push notifications                                                  │ │
+│  │  • Hardware key integration                                            │ │
+│  │  • Secure storage                                                      │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                              │                                              │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     EMBEDDED WEB VIEWS                                 │ │
+│  │                                                                        │ │
+│  │  Primary Interface:                                                    │ │
+│  │  • Main Aristoi web app (rendered in WebView)                         │ │
+│  │  • SSO auth passed from native shell                                  │ │
+│  │  • JavaScript bridge to vault client library                          │ │
+│  │                                                                        │ │
+│  │  Ad-Hoc Content:                                                       │ │
+│  │  • "Give feedback on this web implementation" → embedded browser      │ │
+│  │  • "Review this GitHub repo" → embedded browser                        │ │
+│  │  • External tools/demos → sandboxed webview                           │ │
+│  │                                                                        │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Benefits
+
+| Benefit | Description |
+|---------|-------------|
+| **Secure key storage** | Vault passphrase/keys can use OS keychain, hardware enclaves |
+| **Offline capability** | App works offline; syncs when connected |
+| **Auth integration** | SSO/MFA flows work reliably across platforms |
+| **Embedded feedback** | "Here's a prototype, give feedback" → embedded in-context |
+| **Solved problems** | Electron, Tauri, React Native WebView are mature |
+
+### Implementation Approach
+
+```
+MVP:
+  - Electron or Tauri wrapper around web app
+  - Vault client library in native process (not WebView)
+  - Web app renders in main WebView
+  - JavaScript bridge for vault operations
+
+Later:
+  - Platform-native UI where it matters (auth, notifications)
+  - Progressive enhancement of web components
+  - Mobile apps (React Native or platform-native)
+```
+
+### Ad-Hoc Web Content
+
+The app can embed arbitrary web content for feedback/review purposes:
+
+```
+User flow:
+1. "Can you review this prototype we built?"
+2. App loads URL in sandboxed WebView
+3. User interacts with prototype
+4. User creates feedback contribution (captured by Aristoi app)
+5. Feedback links to specific URL/version reviewed
+
+Properties:
+- Sandboxed (can't access Aristoi credentials)
+- Recorded (we know what was being reviewed)
+- Contextual (feedback is attached to artifact)
+```
+
+---
+
 ## Build Order
 
 ```
