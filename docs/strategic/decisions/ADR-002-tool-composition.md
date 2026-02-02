@@ -214,18 +214,21 @@ This is the aperture concept pushed to its absurd (correct) conclusion. The cont
 ### 8. Authentication
 
 **What we need:**
+- SSO via identity provider (Okta, Auth0, or similar)
+- Multi-factor authentication (authenticator app required)
 - Secure session management
-- Multiple auth methods (password, magic link, future: passkeys)
-- Not dependent on external providers (but can integrate)
+- Support persons can assist with authentication—this is acceptable friction
+
+**Constraint:** No passwordless shortcuts or magic links. Authentication is security-critical. Once authenticated, sessions persist for convenience.
 
 **Existing options:**
 
 | Tool | Pros | Cons | CCRM Fit |
 |------|------|------|----------|
-| **Lucia Auth** | TypeScript-native, framework-agnostic | Newer, less ecosystem | High |
-| **Auth.js** | Mature, many providers | Can be complex for self-hosted | Medium |
-| **Keycloak** | Enterprise-grade, comprehensive | Very heavy, Java-based | Low |
-| **Authentik** | Modern, Python-based, self-hosted | Still quite complex | Medium |
+| **Okta** | Enterprise-grade, comprehensive MFA | Cost, external dependency | High |
+| **Auth0** | Developer-friendly, good MFA | Cost, external dependency | High |
+| **Keycloak** | Self-hosted, comprehensive | Complex to operate, Java-based | Medium |
+| **Authentik** | Modern, Python-based, self-hosted | Less mature | Medium |
 
 **Assessment:** Lucia Auth fits well with SvelteKit and our stack. It's lightweight and doesn't impose external dependencies.
 

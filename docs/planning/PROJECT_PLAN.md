@@ -110,23 +110,27 @@ These components underpin everything else. They must exist before other componen
 **Responsibility:** Authenticate users and manage sessions.
 
 **Separable Concerns:**
-- Authentication methods (password, magic link, OAuth, etc.)
+- Authentication (SSO/OAuth via identity provider)
+- Multi-factor authentication (authenticator app required)
 - Session management
 - Token issuance/validation
 - Account recovery
 - Multi-device
 
+**Constraint:** Users must always authenticate properly. No passwordless or magic link shortcuts—this is security-critical infrastructure. Support persons can assist with authentication; once authenticated, access is easier going forward.
+
 **Interfaces:**
-- `authenticate(credentials) → session`
+- `authenticate(credentials, mfa_token) → session`
 - `validate_session(token) → user_id | error`
 - `end_session(token) → void`
 
-**Dependencies:** None (foundational)
+**Dependencies:** External identity provider (Okta, Auth0, or similar)
 
 **Open Decisions:**
-- Auth methods to support
+- Identity provider selection
 - Session duration
 - Token format
+- MFA recovery process
 
 ---
 
@@ -720,7 +724,7 @@ These are user-facing features built on the services.
 | Foundation | Event Store | Full (minimal events) |
 | Foundation | Graph Projection | Basic (contributions + feedback) |
 | Foundation | API Layer | Subset (feedback endpoints) |
-| Foundation | Identity Service | Minimal (magic links or simple auth) |
+| Foundation | Identity Service | Full (SSO + MFA required) |
 | Domain | Contribution Service | Feedback creation only |
 | Domain | Attribution Service | Full |
 | Domain | Sphere Service | Single sphere (the platform itself) |

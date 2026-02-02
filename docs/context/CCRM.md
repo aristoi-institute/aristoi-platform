@@ -4,7 +4,7 @@
 
 Traditional collaboration tools assume a shared reality: everyone sees the same document, the same status, the same priority. But reality isn't singular—it's constructed differently by each mind that encounters it.
 
-When a board document lands in front of a PhD researcher and a young adult with Down syndrome, they don't see the same thing. Not because one is "right" and one is "wrong," but because their cognitive tools for constructing meaning from symbols differ.
+When the same board document lands in front of different people, they don't see the same thing. Not because one is "right" and one is "wrong," but because their cognitive tools for constructing meaning from symbols differ. This isn't about ability or capacity—it's about different valid ways of processing information.
 
 Most software ignores this. It presents one reality and hopes everyone can adapt to it.
 

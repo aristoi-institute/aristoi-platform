@@ -299,7 +299,7 @@ When making technical decisions, check against these questions:
 2. **Data sovereignty**: Does the user control their data?
 3. **Consent**: Is consent explicit, informed, revocable, granular?
 4. **Separation**: Are we keeping experience and data layers independent?
-5. **Apertures**: Can this work for both Clay Shirky and someone with an associate's degree?
+5. **Apertures**: Does this adapt to different cognitive processing styles?
 6. **Open source**: Are we using/creating OSS appropriately?
 7. **Legibility**: Can someone understand what this does?
 8. **Security**: Is this secure by design?

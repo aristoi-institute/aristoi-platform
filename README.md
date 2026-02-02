@@ -13,7 +13,7 @@ A collaboration space for the Aristoi team (board, advisors, contractors, volunt
 - Contribute ideas and updates
 - Participate in governance decisions
 
-**User range**: From Clay Shirky to a smart young adult with Down syndrome with an associate's degree. The system must serve both without condescending to either.
+**Users**: People with diverse cognitive styles, including people with intellectual and developmental disabilities. The system offers multiple valid paths to shared understanding—not a simplified version for some, but genuine adaptation to different ways of processing.
 
 ## The First Project Is Itself
 

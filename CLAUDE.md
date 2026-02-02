@@ -6,7 +6,7 @@ This is the **Aristoi Institute's internal platform**: a collaboration space for
 
 It is also a **laboratory**: a testing ground for concepts like Collaborative Consensus Reality Models, adaptive interfaces, and dignity-preserving cognitive prosthetics that will inform later projects (IEP Navigator, Ambient Assistive Tech).
 
-**User range**: From Clay Shirky to a smart young adult with Down syndrome who has an associate's degree. The system must serve both without condescending to either.
+**Users**: People with diverse cognitive styles, including people with intellectual and developmental disabilities. The system adapts to different ways of processing information—not by simplifying for some users, but by offering multiple valid paths to the same shared understanding.
 
 ## Core Philosophy
 

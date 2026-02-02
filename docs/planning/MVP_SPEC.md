@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Minimum Viable Product (MVP) is an internal collaboration platform for the Aristoi Institute team. It must work for users ranging from Clay Shirky to a smart young adult with Down syndrome who has an associate's degree.
+The Minimum Viable Product (MVP) is an internal collaboration platform for the Aristoi Institute team. It must work for users with diverse cognitive styles, including people with intellectual and developmental disabilities. The system adapts to different ways of processing—not by simplifying, but by offering multiple valid paths to shared understanding.
 
 **Core purpose**: Enable the team to collaborate on projects, share status, request support/feedback, and contribute ideas.
 
@@ -37,7 +37,7 @@ Before general board participation features, the system must prove it works by e
 | Feature | Description |
 |---------|-------------|
 | Domain-specific landing pages | Security expert sees security materials first |
-| Expert contribution flow | Low-friction, no account required for initial review |
+| Expert contribution flow | Low-friction once authenticated (SSO + MFA) |
 | Attribution & credit | Permanent, contributor-controlled credit preferences |
 | Feedback types | Finding, Concern, Question, Suggestion, Endorsement |
 | Feedback lifecycle tracking | Expert can see what happened to their feedback |
@@ -62,17 +62,19 @@ The features below become Phase 1, built on the foundation proven in Phase 0.
 
 ## User Personas
 
-### Persona 1: The Power User
-- Example: Clay Shirky
-- Characteristics: Highly literate, comfortable with complex interfaces, wants efficiency and information density
+These personas represent different cognitive processing styles and needs—not a hierarchy or spectrum.
+
+### Persona 1: The Information-Dense User
+- Characteristics: Comfortable with complex interfaces, wants efficiency and information density
 - Needs: Quick access to status, ability to drill into detail, keyboard shortcuts, markdown support
-- Risk: System feels "dumbed down"
+- Risk: System feels slow or patronizing
+- Aperture preference: Detailed
 
 ### Persona 2: The Self-Advocate
-- Example: Young adult with Down syndrome, associate's degree
-- Characteristics: Reads at functional level, may need more time, benefits from clear structure
+- Characteristics: Self-directed, may process information differently, benefits from clear structure and time
 - Needs: Clear language, visual cues, no time pressure, ability to ask for help
 - Risk: System feels condescending or overwhelming
+- Aperture preference: Simple or Standard, user-controlled
 
 ### Persona 3: The Support Person
 - Example: Caregiver, job coach, family member

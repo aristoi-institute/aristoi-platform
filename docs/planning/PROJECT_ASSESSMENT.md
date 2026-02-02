@@ -273,7 +273,7 @@ ConsentRevoked { user_id, scope, ... }
 
 ### 5. Cognitive Diversity vs. Single Interface
 
-**Tension:** "Clay Shirky to Down syndrome" requires radical adaptation.
+**Tension:** Serving users with genuinely different cognitive processing styles requires radical adaptation.
 
 **Gap:** No concrete UX approach defined.
 

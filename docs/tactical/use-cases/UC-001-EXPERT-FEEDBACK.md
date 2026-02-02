@@ -27,14 +27,15 @@ The system's first use case is collecting expert feedback on the system itself. 
 
 ## Requirements
 
-### 1. Frictionless Entry
+### 1. Streamlined Entry
 
 Experts are busy. The path from "I have 20 minutes" to "here's what I found" must be:
 
-- **No account required** for initial review (optional for credit)
+- **SSO authentication** - standard identity provider with MFA (support person can assist if needed)
 - **Domain-specific landing** - security expert sees security-relevant materials first
 - **Progressive disclosure** - start with summary, drill into detail on demand
 - **Time-aware** - "You have 20 minutes? Here's what to focus on."
+- **Persistent session** - once authenticated, re-entry is fast
 
 ### 2. Provenance & Credit
 

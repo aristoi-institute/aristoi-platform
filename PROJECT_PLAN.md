@@ -7,7 +7,7 @@ This document outlines the development approach for the Aristoi Institute's inte
 1. **Operational**: Enable the team (board, advisors, contractors, volunteers) to collaborate on projects, share status, request support, and participate in governance
 2. **Laboratory**: Test concepts (CCRM, adaptive interfaces, cognitive prosthetics) that will inform later projects
 
-**User Range**: From Clay Shirky to a smart young adult with Down syndrome with an associate's degree. The system must serve both without condescending to either.
+**Users**: People with diverse cognitive styles, including people with intellectual and developmental disabilities. The system adapts to different ways of processing—not by simplifying, but by offering multiple valid paths to shared understanding.
 
 **Timeline Target**: MVP ready for Q1 2026 internal use.
 
