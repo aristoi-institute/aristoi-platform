@@ -1157,6 +1157,81 @@ Users can share data retroactively. Trust builds over time.
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
+### End-of-Session Consent Prompt (V1 UX)
+
+Every session ends with a transparent, no-pressure sharing prompt:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     END OF SESSION                                           │
+│                                                                             │
+│  "Do you agree to share the data from this session with us?"                │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │  WHAT WE COLLECTED                                                     │ │
+│  │  • 3 feedback contributions on the board agenda                       │ │
+│  │  • 2 questions about the voting process                               │ │
+│  │  • Session duration: 23 minutes                                        │ │
+│  │  • Pages viewed: Agenda, Discussion, Your Profile                      │ │
+│  │                                                                        │ │
+│  │  [View full details]                                                   │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │  WHY WE'RE ASKING                                                      │ │
+│  │  This data helps us understand how the board participation tools      │ │
+│  │  are working (or not working) for people with different needs.        │ │
+│  │                                                                        │ │
+│  │  WHAT WE HOPE TO LEARN                                                 │ │
+│  │  • Are the complexity apertures working for different cognitive styles?│ │
+│  │  • Where do people get stuck or confused?                             │ │
+│  │  • How can we make participation easier?                              │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │  YOU DON'T HAVE TO DECIDE NOW                                          │ │
+│  │                                                                        │ │
+│  │  Your data is stored securely in your personal vault, encrypted       │ │
+│  │  with keys only you control. It's not going anywhere.                 │ │
+│  │                                                                        │ │
+│  │  📖 How your data is protected (link)                                 │ │
+│  │  🔍 Access your personal data (link)                                  │ │
+│  │                                                                        │ │
+│  │  Feel free to sleep on it. You can say no now and yes later.          │ │
+│  │  Or never. It's your data.                                            │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────────────────┐    │
+│  │  Share Now  │  │  Not Now    │  │  Don't ask again for this type  │    │
+│  └─────────────┘  └─────────────┘  └─────────────────────────────────┘    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Design principles:**
+
+| Principle | Implementation |
+|-----------|---------------|
+| No pressure | "You don't have to decide now" is prominent |
+| Full transparency | Shows exactly what was collected, not just categories |
+| Explains purpose | Why we want it, what we hope to learn |
+| Preserves optionality | Data stays in vault regardless of choice |
+| Respects time | "Sleep on it" acknowledges cognitive load |
+| Self-service | Links to view own data, understand protections |
+| Not manipulative | No dark patterns, equal visual weight on all options |
+
+**"Not Now" behavior:**
+- Data stays in vault (encrypted, user-controlled)
+- No nagging on next session
+- User can share historical sessions anytime via personal data tool
+- We track that we asked (for our records) but not how they answered (that's theirs)
+
+**"Don't ask again" behavior:**
+- Applies to this data type only (e.g., session telemetry)
+- Can be reversed in settings
+- Other data types still prompt
+- Respected indefinitely
+
 ### Revocation vs. Deletion
 
 **Revocation** = stop future sharing. Your data stays in vault.
