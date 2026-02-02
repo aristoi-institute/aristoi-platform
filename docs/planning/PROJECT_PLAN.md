@@ -1,11 +1,13 @@
-# Meta Project Plan: Aristoi Platform MVP
+# Project Plan: What's Next
 
 **Status:** Planning
 **Scope:** Phase 0 (Expert Feedback) + Phase 1 (Board Participation)
+**Last Updated:** 2026-02-02
 
-This document specifies datastore types and standalone service boundaries without prescribing specific vendor tools.
+This document specifies **what we're building next**: datastore types, service boundaries, and build order.
 
-> **Companion document:** This technical roadmap exists in productive tension with [VALUES_AND_IMPLEMENTATION.md](../VALUES_AND_IMPLEMENTATION.md), which maps the same work from a values-first perspective. The technical plan grounds values in implementation reality; the values document prevents technical drift from purpose. Both views are necessary—they keep each other honest.
+For what we believe, see [VALUES.md](../VALUES.md).
+For what we've already decided, see [IMPLEMENTATION.md](../IMPLEMENTATION.md).
 
 ---
 
@@ -1998,11 +2000,10 @@ Just as the product has complexity apertures, documentation should too:
 
 **Values establish the test:** When someone asks "should we add X?", the values doc answers it. The technical docs show how to implement what passes the test.
 
-### Migration Path
+---
 
-1. Extract values from CLAUDE.md into standalone values doc
-2. Restructure planning docs to link back to values
-3. Each technical decision references the value it serves
-4. ADRs become "here's how we achieve [value]"
-
-This is a future effort - current planning docs serve their purpose for now.
+> **Core Planning Documents:**
+> - [VALUES.md](../VALUES.md) — Why we build
+> - [IMPLEMENTATION.md](../IMPLEMENTATION.md) — What we've built
+> - [PROJECT_PLAN.md](PROJECT_PLAN.md) — What's next (this document)
+> - [COST.md](../COST.md) — What it costs

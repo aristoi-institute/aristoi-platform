@@ -393,3 +393,7 @@ You mentioned video games for onboarding and collaborative action. Relevant patt
 - Keep MVP scope tight
 - Document integration points clearly
 - Design for future tool integration from the start
+
+---
+
+> **Core Planning Documents:** [Values](../../VALUES.md) ← [Implementation](../../IMPLEMENTATION.md) ← [Plan](../../planning/PROJECT_PLAN.md) ← [Cost](../../COST.md)

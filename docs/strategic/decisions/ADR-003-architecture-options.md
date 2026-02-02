@@ -595,3 +595,7 @@ Rationale:
 3. **How aggressive on temporal queries?** Build replay from start, or add when needed?
 
 4. **Event schema versioning?** How do we evolve event shapes over time?
+
+---
+
+> **Core Planning Documents:** [Values](../../VALUES.md) ← [Implementation](../../IMPLEMENTATION.md) ← [Plan](../../planning/PROJECT_PLAN.md) ← [Cost](../../COST.md)

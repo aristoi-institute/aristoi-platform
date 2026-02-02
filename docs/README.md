@@ -2,6 +2,29 @@
 
 This directory organizes all planning, design, and specification work for the Aristoi Platform.
 
+---
+
+## Core Planning Documents
+
+Everything flows from these four documents:
+
+| Document | Purpose | Question It Answers |
+|----------|---------|---------------------|
+| [VALUES.md](VALUES.md) | **Why we build** | Should we build this? |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md) | **What we've built** | What's been decided? |
+| [planning/PROJECT_PLAN.md](planning/PROJECT_PLAN.md) | **What's next** | What are we building? |
+| [COST.md](COST.md) | **What it costs** | Is this sustainable? |
+
+These four exist in productive tension: values prevent technical drift, implementation shows current state, the project plan defines next steps, and cost keeps everyone honest about sustainability.
+
+**When navigating:**
+- "Should we?" → Start with VALUES.md
+- "What exists?" → Start with IMPLEMENTATION.md
+- "What's next?" → Start with PROJECT_PLAN.md
+- "Can we afford it?" → Start with COST.md
+
+---
+
 ## Directory Structure
 
 ```

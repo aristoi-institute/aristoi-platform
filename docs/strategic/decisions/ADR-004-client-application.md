@@ -468,3 +468,7 @@ Key commitments:
 - [1Password Electron Security](https://blog.1password.com/1password-8-the-story-so-far/)
 - [electron-forge documentation](https://www.electronforge.io/)
 - [libsodium.js](https://github.com/nickelijs/libsodium-wrappers)
+
+---
+
+> **Core Planning Documents:** [Values](../../VALUES.md) ← [Implementation](../../IMPLEMENTATION.md) ← [Plan](../../planning/PROJECT_PLAN.md) ← [Cost](../../COST.md)

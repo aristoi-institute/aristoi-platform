@@ -238,3 +238,7 @@ Pending team review. Proposed stack:
 - **ORM**: Drizzle
 - **Auth**: Lucia Auth
 - **Hosting**: Docker (self-hosted primary)
+
+---
+
+> **Core Planning Documents:** [Values](../../VALUES.md) ← [Implementation](../../IMPLEMENTATION.md) ← [Plan](../../planning/PROJECT_PLAN.md) ← [Cost](../../COST.md)
