@@ -51,6 +51,7 @@ Specs and plans currently being developed. Move to `/completed` when finalized.
 
 | Document | Description | Status |
 |----------|-------------|--------|
+| `PROJECT_PLAN.md` | Meta project plan with separable concerns and component classes | Active |
 | `MVP_SPEC.md` | MVP feature scope and requirements (Phase 0 + Phase 1) | In Progress |
 | `SYSTEM_REQUIREMENTS.md` | Derived system requirements from CCRM model | In Progress |
 | `PROJECT_ASSESSMENT.md` | Coherence, feasibility, gaps, risks | Active |
