@@ -502,16 +502,18 @@ What we CANNOT and WON'T delete:
 
 We will remove **you** from the system. We will not give back **what we learned**.
 
-If your feedback helped us discover a security vulnerability, that discovery persists. If your usage patterns contributed to an aggregate understanding, that understanding persists. If your contribution was synthesized into a CCRM node that others built upon, the synthesis persists (though your attribution is removed).
+There will still be a you-shaped hole. The knowledge graph has structure that was shaped by your contributions. We can remove your identity, but the shape remains. Can't be helped. We live in a society.
+
+**You don't own what other people learn from you.**
+
+When you teach someone something, when you contribute to shared understanding, that understanding belongs to everyone who learned it—not to you. You can't reach into other people's minds and remove what they learned from you. The same applies to knowledge systems.
 
 **Why this is the line:**
 
 1. **Technically feasible** - We can delete your records. We cannot unwind influence on derived knowledge.
-2. **Ethically defensible** - You consented to contribute to shared understanding. The understanding is now shared.
+2. **Philosophically sound** - You don't own the downstream effects of your participation in shared endeavors.
 3. **Practically necessary** - Allowing "un-learning" would let any single user destabilize the knowledge graph.
 4. **Honest** - We tell you this upfront. No pretense that deletion erases influence.
-
-**Analogy:** You can withdraw from a research study. We delete your individual data. But the conclusions of the study (which your data contributed to) remain published. You can't "un-discover" a finding.
 
 ```
 User's choice at deletion:
