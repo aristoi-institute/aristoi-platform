@@ -3,1057 +3,1108 @@
 **Status:** Planning
 **Scope:** Phase 0 (Expert Feedback) + Phase 1 (Board Participation)
 
-This document identifies separable concerns and component classes without prescribing specific tools. Technology choices are deferred to ADRs.
+This document specifies datastore types and standalone service boundaries without prescribing specific vendor tools.
 
 ---
 
-## Component Taxonomy
+## Datastore Architecture
 
-### Layer 1: Foundation
-
-These components underpin everything else. They must exist before other components can function.
+The system requires these distinct storage types:
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              FOUNDATION LAYER                                │
-│                                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
-│  │  Event Store  │  │    Graph      │  │   API Layer   │  │  Identity   │ │
-│  │               │  │  Projection   │  │               │  │   Service   │ │
-│  │ Append-only   │  │               │  │ Request/      │  │             │ │
-│  │ Immutable     │  │ Current state │  │ Response      │  │ Who is this │ │
-│  │ Source of     │  │ derived from  │  │ Contract      │  │ person?     │ │
-│  │ truth         │  │ events        │  │               │  │             │ │
-│  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                              SERVER-SIDE DATASTORES                                  │
+│                                                                                      │
+│  ┌─────────────────────┐  ┌─────────────────────┐  ┌─────────────────────┐         │
+│  │   EVENT LOG         │  │   GRAPH STORE       │  │   RELATIONAL        │         │
+│  │   (append-only)     │  │   (CCRM projection) │  │   (entities)        │         │
+│  │                     │  │                     │  │                     │         │
+│  │ • Source of truth   │  │ • Nodes & edges     │  │ • Users             │         │
+│  │ • Immutable events  │  │ • Traversal queries │  │ • Spheres           │         │
+│  │ • Ordered stream    │  │ • Derived from      │  │ • Memberships       │         │
+│  │ • Replayable        │  │   event log         │  │ • Consent records   │         │
+│  └─────────────────────┘  └─────────────────────┘  └─────────────────────┘         │
+│                                                                                      │
+│  ┌─────────────────────┐  ┌─────────────────────┐  ┌─────────────────────┐         │
+│  │   KEY-VALUE         │  │   DOCUMENT/BLOB     │  │   SEARCH INDEX      │         │
+│  │   (fast lookup)     │  │   (unstructured)    │  │   (optional)        │         │
+│  │                     │  │                     │  │                     │         │
+│  │ • Session cache     │  │ • Audit log archive │  │ • Full-text search  │         │
+│  │ • Consent cache     │  │ • Attachments       │  │ • Graph indexing    │         │
+│  │ • Rate limiting     │  │ • Export bundles    │  │ • Can defer         │         │
+│  └─────────────────────┘  └─────────────────────┘  └─────────────────────┘         │
+│                                                                                      │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                              CLIENT-SIDE DATASTORES                                  │
+│                                                                                      │
+│  ┌─────────────────────┐  ┌─────────────────────┐  ┌─────────────────────┐         │
+│  │   ENCRYPTED VAULT   │  │   LOCAL STATE       │  │   OFFLINE CACHE     │         │
+│  │   (user-controlled) │  │   (preferences)     │  │   (server mirror)   │         │
+│  │                     │  │                     │  │                     │         │
+│  │ • IndexedDB +       │  │ • localStorage or   │  │ • IndexedDB         │         │
+│  │   libsodium         │  │   IndexedDB         │  │ • Read-only mirror  │         │
+│  │ • Per-record keys   │  │ • Unencrypted       │  │ • Invalidation      │         │
+│  │ • User holds master │  │ • Preferences       │  │   via events        │         │
+│  │   key               │  │ • Drafts            │  │                     │         │
+│  └─────────────────────┘  └─────────────────────┘  └─────────────────────┘         │
+│                                                                                      │
+└─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-#### 1.1 Event Store
+### Datastore Specifications
 
-**Responsibility:** Persist all mutations as immutable, ordered events.
+#### DS-1: Event Log
 
-**Separable Concerns:**
-- Event schema definition
-- Event validation
-- Append operation
-- Read/replay operation
-- Event versioning/migration
+**Type:** Append-only sequential log
 
-**Interfaces:**
-- `append(event) → event_id`
-- `read(from_position, filter?) → event_stream`
-- `subscribe(filter?) → event_stream`
+**Stores:**
+- All mutations as immutable events
+- Event metadata (id, type, timestamp, actor, position)
+- Event payload (JSON)
 
-**Dependencies:** None (foundational)
+**Properties:**
+- Append-only (no updates, no deletes)
+- Strictly ordered (global sequence number)
+- Durable (fsync on write)
+- Replayable from any position
 
-**Open Decisions:**
-- Event schema format (JSON, Protobuf, etc.)
-- Storage backend
-- Partitioning strategy (by sphere? by time?)
-
----
-
-#### 1.2 Graph Projection
-
-**Responsibility:** Maintain queryable current state derived from event stream.
-
-**Separable Concerns:**
-- Projection logic (event → graph mutation)
-- Graph storage
-- Graph query execution
-- Projection rebuild/recovery
-- Incremental update
-
-**Interfaces:**
-- `query(traversal_spec) → subgraph`
-- `rebuild(from_event_position) → void`
-- `get_position() → last_processed_event`
-
-**Dependencies:** Event Store
-
-**Open Decisions:**
-- Graph storage backend
-- Query language
-- Caching strategy
-- Rebuild performance targets
-
----
-
-#### 1.3 API Layer
-
-**Responsibility:** Expose system capabilities to clients via network protocol.
-
-**Separable Concerns:**
-- Request routing
-- Request validation
-- Response formatting
-- Error handling
-- Rate limiting
-- Request logging
-
-**Interfaces:**
-- HTTP endpoints (REST or GraphQL - TBD)
-- WebSocket/SSE for subscriptions
-
-**Dependencies:** Identity Service (for auth), other services (for operations)
-
-**Open Decisions:**
-- REST vs GraphQL vs both
-- Versioning strategy
-- Pagination patterns
-
----
-
-#### 1.4 Identity Service
-
-**Responsibility:** Authenticate users and manage sessions.
-
-**Separable Concerns:**
-- Authentication (SSO/OAuth via identity provider)
-- Multi-factor authentication (authenticator app required)
-- Session management
-- Token issuance/validation
-- Account recovery
-- Multi-device
-
-**Constraint:** Users must always authenticate properly. No passwordless or magic link shortcuts—this is security-critical infrastructure. Support persons can assist with authentication; once authenticated, access is easier going forward.
-
-**Interfaces:**
-- `authenticate(credentials, mfa_token) → session`
-- `validate_session(token) → user_id | error`
-- `end_session(token) → void`
-
-**Dependencies:** External identity provider (Okta, Auth0, or similar)
-
-**Open Decisions:**
-- Identity provider selection
-- Session duration
-- Token format
-- MFA recovery process
-
----
-
-### Layer 2: Domain Services
-
-These implement the core business logic of the platform.
-
+**Schema:**
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                            DOMAIN SERVICES LAYER                             │
-│                                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
-│  │ Contribution  │  │    Query      │  │   Consent     │  │   Sphere    │ │
-│  │   Service     │  │   Service     │  │   Service     │  │   Service   │ │
-│  │               │  │               │  │               │  │             │ │
-│  │ Create, edit, │  │ Read, search, │  │ Grant, revoke │  │ Membership, │ │
-│  │ relate        │  │ render        │  │ enforce       │  │ boundaries  │ │
-│  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
-│                                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐                   │
-│  │  Attribution  │  │   Validation  │  │    Audit      │                   │
-│  │   Service     │  │   Service     │  │   Service     │                   │
-│  │               │  │               │  │               │                   │
-│  │ Credit,       │  │ Confirm,      │  │ Log, query    │                   │
-│  │ provenance    │  │ reject edges  │  │ access        │                   │
-│  └───────────────┘  └───────────────┘  └───────────────┘                   │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+events (
+  id: uuid PRIMARY KEY,
+  sequence: bigint UNIQUE NOT NULL,  -- global ordering
+  type: text NOT NULL,                -- event type name
+  version: int NOT NULL,              -- schema version
+  timestamp: timestamptz NOT NULL,
+  actor_id: uuid,                     -- who caused this
+  sphere_id: uuid,                    -- which sphere (nullable)
+  payload: jsonb NOT NULL,            -- event data
+  metadata: jsonb                     -- tracing, source channel, etc.
+)
+
+-- Index for replay
+CREATE INDEX events_sequence_idx ON events (sequence);
+-- Index for filtering by type
+CREATE INDEX events_type_idx ON events (type);
+-- Index for filtering by sphere
+CREATE INDEX events_sphere_idx ON events (sphere_id);
 ```
 
-#### 2.1 Contribution Service
-
-**Responsibility:** Accept and process contributions to the CCRM.
-
-**Separable Concerns:**
-- Input normalization (multi-channel)
-- Content validation
-- Type classification
-- Relationship suggestion
-- Draft management
-- Edit/supersede operations
-
-**Interfaces:**
-- `create_contribution(input) → contribution`
-- `update_contribution(id, changes) → contribution`
-- `supersede_contribution(id, successor_id) → void`
-- `suggest_relationships(content) → suggested_edges[]`
-
-**Dependencies:** Event Store, Identity Service, Sphere Service
-
-**Open Decisions:**
-- Input normalization rules
-- Suggestion algorithm
-- Edit window policy
+**Implementation options:** PostgreSQL table, EventStoreDB, Kafka (if scale demands)
 
 ---
 
-#### 2.2 Query Service
+#### DS-2: Graph Store
 
-**Responsibility:** Retrieve and render information from the CCRM.
+**Type:** Property graph with traversal queries
 
-**Separable Concerns:**
-- Traversal execution
-- Aperture transformation (simple/standard/detailed)
-- Consent filtering
-- Result pagination
-- Caching
+**Stores:**
+- CCRM nodes (contributions, artifacts, perspectives)
+- CCRM edges (relationships with confidence)
+- Node/edge properties
 
-**Interfaces:**
-- `query(spec, aperture, user_context) → rendered_results`
-- `get_sphere_status(sphere_id, aperture) → status`
-- `get_user_tasks(user_id) → tasks[]`
-- `introspect(user_id, scope) → user_data`
+**Properties:**
+- Derived from event log (can be rebuilt)
+- Supports traversal queries (neighbors, paths)
+- Supports property queries (find by type, by author)
+- Eventually consistent with event log
 
-**Dependencies:** Graph Projection, Consent Service, Rendering Service
-
-**Open Decisions:**
-- Aperture transformation rules
-- Cache invalidation strategy
-- Query complexity limits
-
----
-
-#### 2.3 Consent Service
-
-**Responsibility:** Manage consent decisions and enforce consent gates.
-
-**Separable Concerns:**
-- Consent capture (grant/deny/defer)
-- Consent storage
-- Consent enforcement (query filtering)
-- Revocation handling
-- Re-opt-in flow
-
-**Interfaces:**
-- `grant_consent(user_id, scope, data_type) → consent_record`
-- `revoke_consent(consent_id) → revocation_job`
-- `check_consent(user_id, scope, data_type) → allowed | denied`
-- `get_consent_status(user_id) → consent_records[]`
-
-**Dependencies:** Event Store, Audit Service
-
-**Open Decisions:**
-- Revocation cascade rules
-- Aggregate recomputation on revocation
-- Consent scope granularity
-
----
-
-#### 2.4 Sphere Service
-
-**Responsibility:** Manage spheres (bounded contexts) and membership.
-
-**Separable Concerns:**
-- Sphere creation/configuration
-- Membership management
-- Role assignment
-- Cross-sphere reference permissions
-- Sphere hierarchy (nesting)
-
-**Interfaces:**
-- `create_sphere(config) → sphere`
-- `add_member(sphere_id, user_id, role) → membership`
-- `remove_member(sphere_id, user_id) → void`
-- `check_access(user_id, sphere_id, operation) → allowed | denied`
-
-**Dependencies:** Event Store, Identity Service
-
-**Open Decisions:**
-- Role model (member/facilitator/observer or more?)
-- Cross-sphere reference rules
-- Sphere creation permissions
-
----
-
-#### 2.5 Attribution Service
-
-**Responsibility:** Track and display contribution provenance.
-
-**Separable Concerns:**
-- Attribution capture (who, when, how)
-- Credit preferences (name, pseudonym, anonymous)
-- Lineage tracking (this led to that)
-- Display formatting
-
-**Interfaces:**
-- `record_attribution(contribution_id, attribution_info) → void`
-- `get_attribution(contribution_id) → attribution`
-- `get_lineage(contribution_id) → lineage_graph`
-- `set_credit_preference(user_id, preference) → void`
-
-**Dependencies:** Event Store
-
-**Open Decisions:**
-- Lineage depth limits
-- Anonymous-but-tracked mechanics
-- Credit display formats
-
----
-
-#### 2.6 Validation Service
-
-**Responsibility:** Process feedback that confirms/rejects/nuances graph edges.
-
-**Separable Concerns:**
-- Validation capture
-- Confidence update calculation
-- Validation prompting (when to ask)
-- Contradiction detection
-
-**Interfaces:**
-- `validate_edge(edge_id, feedback, validator_id) → updated_edge`
-- `get_pending_validations(user_id) → edges[]`
-- `get_contradictions(sphere_id) → contradicted_edges[]`
-
-**Dependencies:** Event Store, Graph Projection
-
-**Open Decisions:**
-- Confidence update formula
-- Validation prompting strategy
-- Contradiction resolution process
-
----
-
-#### 2.7 Audit Service
-
-**Responsibility:** Log and expose access/operation history.
-
-**Separable Concerns:**
-- Access logging
-- Operation logging
-- Audit query
-- Anomaly detection (future)
-
-**Interfaces:**
-- `log_access(user_id, resource, operation) → void`
-- `get_audit_log(user_id?, resource?, time_range?) → log_entries[]`
-
-**Dependencies:** Event Store (audit events are just events)
-
-**Open Decisions:**
-- Log retention policy
-- What constitutes anomaly
-- Admin access visibility
-
----
-
-### Layer 3: Rendering & Presentation
-
-These transform data into user-consumable forms.
-
+**Schema (conceptual):**
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                          RENDERING LAYER                                     │
-│                                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐                   │
-│  │   Aperture    │  │  Summarizer   │  │   Template    │                   │
-│  │   Renderer    │  │               │  │    Engine     │                   │
-│  │               │  │               │  │               │                   │
-│  │ Apply depth   │  │ Compress for  │  │ Structured    │                   │
-│  │ rules         │  │ simple view   │  │ output        │                   │
-│  └───────────────┘  └───────────────┘  └───────────────┘                   │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+nodes (
+  id: uuid PRIMARY KEY,
+  type: text NOT NULL,              -- contribution_type
+  sphere_id: uuid NOT NULL,
+  author_id: uuid NOT NULL,
+  content: jsonb NOT NULL,
+  created_at: timestamptz,
+  updated_at: timestamptz,
+  properties: jsonb                 -- extensible properties
+)
+
+edges (
+  id: uuid PRIMARY KEY,
+  from_node: uuid REFERENCES nodes,
+  to_node: uuid REFERENCES nodes,
+  type: text NOT NULL,              -- relationship type
+  confidence: float DEFAULT 0.5,    -- 0-1, derived from validations
+  created_by: uuid,
+  created_at: timestamptz,
+  properties: jsonb
+)
+
+-- Indexes for traversal
+CREATE INDEX edges_from_idx ON edges (from_node);
+CREATE INDEX edges_to_idx ON edges (to_node);
+CREATE INDEX nodes_sphere_idx ON nodes (sphere_id);
+CREATE INDEX nodes_type_idx ON nodes (type);
 ```
 
-#### 3.1 Aperture Renderer
-
-**Responsibility:** Apply complexity level to content.
-
-**Separable Concerns:**
-- Depth rule application
-- Field filtering
-- Metadata adjustment
-- User preference handling
-
-**Interfaces:**
-- `render(content, aperture, user_preferences) → rendered_content`
-
-**Dependencies:** Summarizer (for simple aperture)
-
-**Open Decisions:**
-- Aperture level definitions
-- Per-content-type rules
-- User override capabilities
+**Implementation options:** PostgreSQL + AGE extension, Neo4j, TypeDB, Dgraph
 
 ---
 
-#### 3.2 Summarizer
+#### DS-3: Relational Store
 
-**Responsibility:** Create concise versions of content for simple aperture.
+**Type:** Standard relational tables
 
-**Separable Concerns:**
-- Content compression
-- Key point extraction
-- Plain language conversion
-- Length constraints
+**Stores:**
+- Users (identity, profile)
+- Spheres (configuration, hierarchy)
+- Memberships (user ↔ sphere with role)
+- Consent records (current state)
+- Sessions (if not using external IdP entirely)
 
-**Interfaces:**
-- `summarize(content, max_length, reading_level?) → summary`
+**Properties:**
+- Referential integrity
+- Transactional updates
+- Can share instance with event log and graph (if using PostgreSQL)
 
-**Dependencies:** None (or BYOAI for advanced summarization)
-
-**Open Decisions:**
-- Rule-based vs ML-based
-- Reading level targets
-- Fallback on failure
-
----
-
-#### 3.3 Template Engine
-
-**Responsibility:** Render structured data into presentation formats.
-
-**Separable Concerns:**
-- Template management
-- Variable substitution
-- Conditional rendering
-- Multi-format output (HTML, text, etc.)
-
-**Interfaces:**
-- `render_template(template_id, data) → output`
-
-**Dependencies:** None
-
-**Open Decisions:**
-- Template language
-- Template storage
-- User-customizable templates?
-
----
-
-### Layer 4: Client Infrastructure
-
-These run on the user's device.
-
+**Schema:**
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                          CLIENT LAYER                                        │
-│                                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
-│  │  Local State  │  │  Draft Store  │  │ Personal Data │  │   BYOAI     │ │
-│  │   Manager     │  │               │  │    Vault      │  │  Connector  │ │
-│  │               │  │               │  │               │  │             │ │
-│  │ Preferences,  │  │ Work in       │  │ Encrypted     │  │ User's AI   │ │
-│  │ cached data   │  │ progress      │  │ telemetry     │  │ tools       │ │
-│  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+users (
+  id: uuid PRIMARY KEY,
+  external_id: text UNIQUE,         -- from IdP
+  display_name: text,
+  email: text,
+  created_at: timestamptz,
+  updated_at: timestamptz
+)
+
+spheres (
+  id: uuid PRIMARY KEY,
+  name: text NOT NULL,
+  description: text,
+  type: text NOT NULL,              -- project, committee, etc.
+  parent_id: uuid REFERENCES spheres,
+  created_at: timestamptz,
+  config: jsonb
+)
+
+memberships (
+  id: uuid PRIMARY KEY,
+  user_id: uuid REFERENCES users,
+  sphere_id: uuid REFERENCES spheres,
+  role: text NOT NULL,              -- member, facilitator, observer
+  joined_at: timestamptz,
+  UNIQUE(user_id, sphere_id)
+)
+
+consent_records (
+  id: uuid PRIMARY KEY,
+  user_id: uuid REFERENCES users,
+  scope: text NOT NULL,
+  data_type: text NOT NULL,
+  decision: text NOT NULL,          -- granted, denied, deferred
+  decided_at: timestamptz,
+  revoked_at: timestamptz,
+  sphere_id: uuid REFERENCES spheres
+)
 ```
 
-#### 4.1 Local State Manager
-
-**Responsibility:** Manage client-side state and preferences.
-
-**Separable Concerns:**
-- Preference storage
-- Cached data management
-- Sync status tracking
-- Offline queue
-
-**Interfaces:**
-- `get_preference(key) → value`
-- `set_preference(key, value) → void`
-- `cache_data(key, data, ttl) → void`
-- `get_cached(key) → data | null`
-
-**Dependencies:** None
-
-**Open Decisions:**
-- Storage mechanism (IndexedDB, localStorage)
-- Cache eviction policy
-- Sync conflict resolution
+**Implementation options:** PostgreSQL (same instance as event log)
 
 ---
 
-#### 4.2 Draft Store
+#### DS-4: Key-Value Cache
 
-**Responsibility:** Persist work-in-progress contributions locally.
+**Type:** Fast key-value lookup with TTL
 
-**Separable Concerns:**
-- Auto-save
-- Draft recovery
-- Draft listing
-- Draft deletion
+**Stores:**
+- Session tokens (if not in IdP)
+- Consent check cache (avoid repeated DB queries)
+- Rate limiting counters
+- Temporary computation results
 
-**Interfaces:**
-- `save_draft(contribution_draft) → draft_id`
-- `get_drafts() → drafts[]`
-- `delete_draft(draft_id) → void`
+**Properties:**
+- Fast reads/writes
+- TTL expiration
+- Can lose data (not durable)
+- Optional (can start without, add for performance)
 
-**Dependencies:** Local State Manager
-
-**Open Decisions:**
-- Auto-save interval
-- Draft expiration
-- Cross-device sync (later)
+**Implementation options:** Redis, Valkey, in-memory (for MVP)
 
 ---
 
-#### 4.3 Personal Data Vault
+#### DS-5: Document/Blob Store
 
-**Responsibility:** Encrypted storage for user telemetry and activity data.
+**Type:** Unstructured document storage
 
-**Separable Concerns:**
-- Key derivation (from user secret)
-- Encryption/decryption
-- Record management
-- Share protocol
-- Audit log (local)
-- Integrity verification
+**Stores:**
+- Archived audit logs (after rotation)
+- File attachments (if any)
+- Export bundles (user data exports)
+- Backup snapshots
 
-**Interfaces:**
-- `initialize(user_secret) → vault`
-- `store(record) → record_id`
-- `retrieve(record_id) → record`
-- `share(record_ids, recipient_public_key) → share_envelope`
-- `verify_integrity() → valid | errors[]`
+**Properties:**
+- Large objects
+- Infrequent access
+- Can be local filesystem for MVP
 
-**Dependencies:** None (standalone)
-
-**Open Decisions:**
-- Key loss recovery mechanism
-- Multi-device sync approach
-- Vault migration strategy
+**Implementation options:** Local filesystem, S3-compatible object storage
 
 ---
 
-#### 4.4 BYOAI Connector
+#### DS-6: Client Encrypted Vault
 
-**Responsibility:** Interface for user's own AI tools.
+**Type:** Client-side encrypted IndexedDB
 
-**Separable Concerns:**
-- Connector registration
-- Data scoping (what AI can access)
-- Request/response protocol
-- Consent integration
+**Stores:**
+- User telemetry (private by default)
+- Activity metadata
+- Local audit log
+- Anything user wants to keep private
 
-**Interfaces:**
-- `register_connector(config) → connector_id`
-- `invoke(connector_id, operation, data) → result`
-- `list_connectors() → connectors[]`
+**Properties:**
+- Encrypted at rest with user-derived key
+- Per-record encryption
+- User holds only key
+- Server never sees plaintext
 
-**Dependencies:** Consent Service (for access control)
-
-**Open Decisions:**
-- Connector protocol spec
-- Supported operations
-- Security sandboxing
-
----
-
-### Layer 5: Experience Components
-
-These are user-facing features built on the services.
-
+**Schema (client-side):**
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                        EXPERIENCE LAYER                                      │
-│                                                                             │
-│  Phase 0:                                                                   │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
-│  │ Expert Review │  │  Feedback     │  │   Triage      │  │  Coverage   │ │
-│  │  Interface    │  │   Capture     │  │  Dashboard    │  │   Report    │ │
-│  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
-│                                                                             │
-│  Phase 1:                                                                   │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
-│  │ Project Space │  │  Task List    │  │   Status      │  │  Support    │ │
-│  │               │  │               │  │   Updates     │  │  Requests   │ │
-│  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
-│                                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐                   │
-│  │ Introspection │  │   Consent     │  │   Settings    │                   │
-│  │     View      │  │   Manager     │  │               │                   │
-│  └───────────────┘  └───────────────┘  └───────────────┘                   │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+vault_records (
+  id: text PRIMARY KEY,
+  encrypted_data: ArrayBuffer,      -- XChaCha20-Poly1305
+  nonce: ArrayBuffer,               -- unique per record
+  epoch: int,                       -- key rotation epoch
+  created_at: int,                  -- timestamp
+  record_type: text                 -- unencrypted, for filtering
+)
+
+vault_metadata (
+  key: text PRIMARY KEY,
+  value: text
+)
 ```
 
-#### 5.1 Expert Review Interface (Phase 0)
-
-**Responsibility:** Domain-specific entry points for expert reviewers.
-
-**Depends On:** Query Service, Attribution Service
+**Implementation:** IndexedDB + libsodium.js
 
 ---
 
-#### 5.2 Feedback Capture (Phase 0)
+#### DS-7: Client Local State
 
-**Responsibility:** Structured input for expert feedback.
+**Type:** Simple key-value (unencrypted)
 
-**Depends On:** Contribution Service, Attribution Service
+**Stores:**
+- User preferences (aperture level, theme)
+- UI state (collapsed panels, last viewed)
+- Drafts (work in progress)
+- Cached server data
 
----
+**Properties:**
+- Not sensitive (no personal data)
+- Can be cleared without loss
+- Fast synchronous access for preferences
 
-#### 5.3 Triage Dashboard (Phase 0)
-
-**Responsibility:** Team view of incoming feedback.
-
-**Depends On:** Query Service, Validation Service
-
----
-
-#### 5.4 Coverage Report (Phase 0)
-
-**Responsibility:** What's been reviewed, gaps remaining.
-
-**Depends On:** Query Service, Audit Service
+**Implementation:** localStorage for preferences, IndexedDB for larger data
 
 ---
 
-#### 5.5 Project Space (Phase 1)
+## Service Architecture
 
-**Responsibility:** View of a project's current state.
-
-**Depends On:** Query Service, Sphere Service
-
----
-
-#### 5.6 Task List (Phase 1)
-
-**Responsibility:** User's pending actions.
-
-**Depends On:** Query Service
-
----
-
-#### 5.7 Status Updates (Phase 1)
-
-**Responsibility:** Contribution flow for progress sharing.
-
-**Depends On:** Contribution Service
-
----
-
-#### 5.8 Support Requests (Phase 1)
-
-**Responsibility:** Asking for and offering help.
-
-**Depends On:** Contribution Service, Query Service
-
----
-
-#### 5.9 Introspection View (Both Phases)
-
-**Responsibility:** "What does the system know about me?"
-
-**Depends On:** Query Service, Consent Service, Audit Service
-
----
-
-#### 5.10 Consent Manager (Both Phases)
-
-**Responsibility:** User's consent decisions.
-
-**Depends On:** Consent Service
-
----
-
-#### 5.11 Settings (Both Phases)
-
-**Responsibility:** User preferences.
-
-**Depends On:** Local State Manager
-
----
-
-## Dependency Graph
+Each service is a standalone module with clear boundaries.
 
 ```
-                                    ┌─────────────────┐
-                                    │  Experience     │
-                                    │  Components     │
-                                    │  (Layer 5)      │
-                                    └────────┬────────┘
-                                             │
-              ┌──────────────────────────────┼──────────────────────────────┐
-              │                              │                              │
-              ▼                              ▼                              ▼
-    ┌─────────────────┐            ┌─────────────────┐            ┌─────────────────┐
-    │  Query Service  │            │  Contribution   │            │ Consent Service │
-    │                 │            │    Service      │            │                 │
-    └────────┬────────┘            └────────┬────────┘            └────────┬────────┘
-             │                              │                              │
-             │         ┌────────────────────┼────────────────────┐         │
-             │         │                    │                    │         │
-             ▼         ▼                    ▼                    ▼         ▼
-    ┌─────────────────────────────────────────────────────────────────────────────┐
-    │                                                                             │
-    │  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌─────────────┐ │
-    │  │    Graph      │  │    Sphere     │  │  Attribution  │  │   Audit     │ │
-    │  │  Projection   │  │   Service     │  │   Service     │  │   Service   │ │
-    │  └───────────────┘  └───────────────┘  └───────────────┘  └─────────────┘ │
-    │                                                                             │
-    └─────────────────────────────────────────────────────────────────────────────┘
-                                             │
-                                             ▼
-                                    ┌─────────────────┐
-                                    │   Event Store   │
-                                    │                 │
-                                    └─────────────────┘
-                                             │
-                                             ▼
-                                    ┌─────────────────┐
-                                    │ Identity Service│
-                                    │   (parallel)    │
-                                    └─────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                                    SERVICES                                          │
+│                                                                                      │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐│
+│  │                              GATEWAY LAYER                                       ││
+│  │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐                 ││
+│  │  │   API Gateway   │  │  Auth Middleware│  │  Rate Limiter   │                 ││
+│  │  └─────────────────┘  └─────────────────┘  └─────────────────┘                 ││
+│  └─────────────────────────────────────────────────────────────────────────────────┘│
+│                                         │                                            │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐│
+│  │                              DOMAIN SERVICES                                     ││
+│  │                                                                                  ││
+│  │  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐   ││
+│  │  │ Contribution  │  │    Query      │  │   Consent     │  │    Sphere     │   ││
+│  │  │   Service     │  │   Service     │  │   Service     │  │   Service     │   ││
+│  │  │               │  │               │  │               │  │               │   ││
+│  │  │ Owns:         │  │ Owns:         │  │ Owns:         │  │ Owns:         │   ││
+│  │  │ • Writes to   │  │ • Graph reads │  │ • consent_    │  │ • spheres     │   ││
+│  │  │   event log   │  │ • Aperture    │  │   records     │  │ • memberships │   ││
+│  │  │ • Input       │  │   rendering   │  │ • Consent     │  │ • Role checks │   ││
+│  │  │   validation  │  │ • Caching     │  │   enforcement │  │               │   ││
+│  │  └───────────────┘  └───────────────┘  └───────────────┘  └───────────────┘   ││
+│  │                                                                                  ││
+│  │  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐   ││
+│  │  │ Attribution   │  │  Validation   │  │    Audit      │  │   Dispute     │   ││
+│  │  │   Service     │  │   Service     │  │   Service     │  │   Service     │   ││
+│  │  │               │  │               │  │               │  │               │   ││
+│  │  │ Owns:         │  │ Owns:         │  │ Owns:         │  │ Owns:         │   ││
+│  │  │ • Credit      │  │ • Edge        │  │ • Access logs │  │ • Dispute     │   ││
+│  │  │   prefs       │  │   confidence  │  │ • Audit       │  │   lifecycle   │   ││
+│  │  │ • Lineage     │  │ • Prompting   │  │   queries     │  │ • Escalation  │   ││
+│  │  │   tracking    │  │   logic       │  │               │  │               │   ││
+│  │  └───────────────┘  └───────────────┘  └───────────────┘  └───────────────┘   ││
+│  └─────────────────────────────────────────────────────────────────────────────────┘│
+│                                         │                                            │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐│
+│  │                           INFRASTRUCTURE SERVICES                                ││
+│  │  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐   ││
+│  │  │  Event Store  │  │    Graph      │  │   Projector   │  │    Notifier   │   ││
+│  │  │   Service     │  │   Service     │  │   Service     │  │   Service     │   ││
+│  │  │               │  │               │  │               │  │               │   ││
+│  │  │ Owns:         │  │ Owns:         │  │ Owns:         │  │ Owns:         │   ││
+│  │  │ • Event log   │  │ • Graph store │  │ • Event →     │  │ • Email       │   ││
+│  │  │   (DS-1)      │  │   (DS-2)      │  │   Graph       │  │ • Webhooks    │   ││
+│  │  │ • Append/     │  │ • Query       │  │   sync        │  │ • Future:     │   ││
+│  │  │   replay      │  │   execution   │  │ • Rebuild     │  │   SMS, etc.   │   ││
+│  │  └───────────────┘  └───────────────┘  └───────────────┘  └───────────────┘   ││
+│  └─────────────────────────────────────────────────────────────────────────────────┘│
+│                                                                                      │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+```
 
+---
 
-    CLIENT SIDE (parallel development):
+## Service Specifications
 
-    ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-    │  Local State    │     │   Draft Store   │     │ Personal Data   │
-    │   Manager       │◄────┤                 │     │     Vault       │
-    └─────────────────┘     └─────────────────┘     └─────────────────┘
+### SVC-1: Event Store Service
+
+**Responsibility:** Append and replay events. Single source of truth.
+
+**Owns Datastore:** DS-1 (Event Log)
+
+**Provides:**
+```
+append(event) → {id, sequence}
+read(from_sequence, limit?, type_filter?) → event[]
+subscribe(from_sequence, type_filter?) → event_stream
+get_current_sequence() → sequence
+```
+
+**Consumes:** Nothing (foundational)
+
+**Internal Components:**
+- Event validator (schema check)
+- Sequence generator
+- Subscriber manager (for real-time)
+
+**Standalone:** Yes - can run and test independently
+
+---
+
+### SVC-2: Graph Service
+
+**Responsibility:** Store and query the CCRM graph projection.
+
+**Owns Datastore:** DS-2 (Graph Store)
+
+**Provides:**
+```
+upsert_node(node) → node_id
+upsert_edge(edge) → edge_id
+delete_node(node_id) → void
+delete_edge(edge_id) → void
+query(traversal_spec) → subgraph
+get_node(node_id) → node
+get_neighbors(node_id, direction?, edge_type?) → node[]
+```
+
+**Consumes:** Nothing directly (receives updates from Projector)
+
+**Internal Components:**
+- Query executor
+- Index manager
+
+**Standalone:** Yes - can run and test with mock data
+
+---
+
+### SVC-3: Projector Service
+
+**Responsibility:** Consume events and update graph. Keep graph in sync with event log.
+
+**Owns Datastore:** None (reads DS-1, writes DS-2 via SVC-2)
+
+**Provides:**
+```
+get_position() → last_processed_sequence
+rebuild(from_sequence?) → void
+status() → {position, lag, health}
+```
+
+**Consumes:**
+- Event Store Service (subscribe to events)
+- Graph Service (write updates)
+
+**Internal Components:**
+- Event handlers (per event type)
+- Position tracker
+- Rebuild coordinator
+
+**Standalone:** No - requires Event Store and Graph Service
+
+**Logic:**
+```
+on ContributionCreated:
+  graph.upsert_node({
+    id: event.contribution_id,
+    type: event.contribution_type,
+    sphere_id: event.sphere_id,
+    author_id: event.author_id,
+    content: event.content
+  })
+
+on EdgeCreated:
+  graph.upsert_edge({
+    id: event.edge_id,
+    from: event.from_node,
+    to: event.to_node,
+    type: event.edge_type,
+    confidence: 0.5  // initial
+  })
+
+on EdgeValidated:
+  edge = graph.get_edge(event.edge_id)
+  new_confidence = calculate_confidence(edge, event.feedback)
+  graph.upsert_edge({...edge, confidence: new_confidence})
+```
+
+---
+
+### SVC-4: Contribution Service
+
+**Responsibility:** Accept and validate contributions. Emit events.
+
+**Owns Datastore:** None (writes to Event Store)
+
+**Provides:**
+```
+create_contribution(input, author_id) → contribution_id
+update_contribution(id, changes, author_id) → void
+supersede_contribution(id, successor_id, author_id) → void
+create_edge(from, to, type, author_id) → edge_id
+suggest_edges(content) → suggested_edge[]
+```
+
+**Consumes:**
+- Event Store Service (append events)
+- Sphere Service (check membership)
+- Graph Service (for suggestions, read-only)
+
+**Internal Components:**
+- Input normalizer
+- Content validator
+- Type classifier
+- Suggestion engine (simple heuristics)
+
+**Emits Events:**
+- `ContributionCreated`
+- `ContributionUpdated`
+- `ContributionSuperseded`
+- `EdgeCreated`
+
+**Standalone:** No - requires Event Store, Sphere Service
+
+---
+
+### SVC-5: Query Service
+
+**Responsibility:** Read and render CCRM content at appropriate aperture.
+
+**Owns Datastore:** DS-4 (Cache) - optional
+
+**Provides:**
+```
+query(spec, aperture, user_context) → rendered_result[]
+get_sphere_status(sphere_id, aperture, user_id) → status
+get_user_tasks(user_id) → task[]
+get_user_contributions(user_id, filters?) → contribution[]
+introspect(user_id) → user_data
+```
+
+**Consumes:**
+- Graph Service (read nodes/edges)
+- Consent Service (filter by consent)
+- Sphere Service (check access)
+- Aperture Renderer (transform output)
+
+**Internal Components:**
+- Query planner
+- Consent filter
+- Cache manager
+- Aggregation logic
+
+**Standalone:** No - requires Graph Service, Consent Service
+
+---
+
+### SVC-6: Consent Service
+
+**Responsibility:** Manage consent decisions. Enforce consent gates on all data access.
+
+**Owns Datastore:** DS-3 (consent_records table), DS-4 (consent cache)
+
+**Provides:**
+```
+grant_consent(user_id, scope, data_type, sphere_id?) → consent_record
+revoke_consent(consent_id) → revocation_job_id
+defer_consent(user_id, scope, data_type) → consent_record
+check_consent(user_id, scope, data_type) → {allowed: bool, reason?: string}
+bulk_check_consent(user_id, checks[]) → result[]
+get_user_consents(user_id) → consent_record[]
+get_deferred_consents(user_id) → consent_record[]
+```
+
+**Consumes:**
+- Event Store Service (emit consent events)
+- Audit Service (log consent checks)
+
+**Emits Events:**
+- `ConsentGranted`
+- `ConsentRevoked`
+- `ConsentDeferred`
+
+**Internal Components:**
+- Consent evaluator
+- Cache manager
+- Revocation job queue
+
+**Standalone:** Yes - can run with mock Event Store
+
+---
+
+### SVC-7: Sphere Service
+
+**Responsibility:** Manage spheres and membership. Check access permissions.
+
+**Owns Datastore:** DS-3 (spheres, memberships tables)
+
+**Provides:**
+```
+create_sphere(config, creator_id) → sphere
+update_sphere(sphere_id, changes, actor_id) → sphere
+add_member(sphere_id, user_id, role, actor_id) → membership
+remove_member(sphere_id, user_id, actor_id) → void
+change_role(sphere_id, user_id, new_role, actor_id) → membership
+check_access(user_id, sphere_id, operation) → {allowed: bool, role?: string}
+get_user_spheres(user_id) → sphere[]
+get_sphere_members(sphere_id) → membership[]
+```
+
+**Consumes:**
+- Event Store Service (emit membership events)
+
+**Emits Events:**
+- `SphereCreated`
+- `MemberAdded`
+- `MemberRemoved`
+- `RoleChanged`
+
+**Internal Components:**
+- Permission evaluator
+- Hierarchy resolver (for nested spheres)
+
+**Standalone:** Yes - can run with mock Event Store
+
+---
+
+### SVC-8: Attribution Service
+
+**Responsibility:** Track contribution provenance and credit preferences.
+
+**Owns Datastore:** DS-3 (credit_preferences table), reads from Event Log
+
+**Provides:**
+```
+get_attribution(contribution_id) → attribution
+get_lineage(contribution_id, depth?) → lineage_graph
+set_credit_preference(user_id, preference) → void
+get_credit_preference(user_id) → preference
+format_credit(user_id, context) → formatted_credit
+```
+
+**Consumes:**
+- Event Store Service (read events for lineage)
+- Graph Service (traverse lineage)
+
+**Internal Components:**
+- Lineage builder
+- Credit formatter
+
+**Standalone:** Yes - can run with mock data
+
+---
+
+### SVC-9: Validation Service
+
+**Responsibility:** Process edge validations. Update confidence. Prompt for validations.
+
+**Owns Datastore:** None (writes events, reads graph)
+
+**Provides:**
+```
+validate_edge(edge_id, feedback, validator_id) → updated_edge
+get_pending_validations(user_id, limit?) → edge[]
+get_edge_validations(edge_id) → validation[]
+get_contradictions(sphere_id) → contradicted_edge[]
+calculate_confidence(edge_id) → confidence_score
+```
+
+**Consumes:**
+- Event Store Service (emit validation events)
+- Graph Service (read edges, get pending)
+
+**Emits Events:**
+- `EdgeValidated`
+- `EdgeConfidenceUpdated`
+
+**Internal Components:**
+- Confidence calculator (Beta distribution)
+- Prompting logic
+- Contradiction detector
+
+**Standalone:** No - requires Event Store, Graph Service
+
+---
+
+### SVC-10: Audit Service
+
+**Responsibility:** Log and query all access and operations.
+
+**Owns Datastore:** DS-1 (audit events in event log), DS-5 (archived logs)
+
+**Provides:**
+```
+log_access(user_id, resource_type, resource_id, operation) → void
+log_operation(user_id, operation, details) → void
+query_audit_log(filters) → audit_entry[]
+get_access_log_for_resource(resource_id) → audit_entry[]
+get_access_log_for_user(user_id) → audit_entry[]
+archive_old_logs(before_date) → archive_job_id
+```
+
+**Consumes:**
+- Event Store Service (append audit events)
+
+**Emits Events:**
+- `AccessLogged`
+- `OperationLogged`
+
+**Internal Components:**
+- Log formatter
+- Archive manager
+- Query executor
+
+**Standalone:** Yes - can run with mock Event Store
+
+---
+
+### SVC-11: Dispute Service
+
+**Responsibility:** Manage dispute lifecycle and escalation.
+
+**Owns Datastore:** DS-1 (dispute events)
+
+**Provides:**
+```
+raise_dispute(contribution_id, type, description, raiser_id) → dispute
+escalate_dispute(dispute_id, to_level, actor_id) → dispute
+resolve_dispute(dispute_id, resolution, actor_id) → dispute
+get_active_disputes(sphere_id?) → dispute[]
+get_dispute(dispute_id) → dispute_with_history
+add_dispute_contribution(dispute_id, contribution_id, actor_id) → void
+```
+
+**Consumes:**
+- Event Store Service (emit dispute events)
+- Contribution Service (link contributions)
+
+**Emits Events:**
+- `DisputeRaised`
+- `DisputeEscalated`
+- `DisputeResolved`
+- `DisputeContributionAdded`
+
+**Standalone:** No - requires Event Store
+
+---
+
+### SVC-12: Notifier Service
+
+**Responsibility:** Send notifications via various channels.
+
+**Owns Datastore:** DS-3 (notification_preferences), DS-4 (send queue)
+
+**Provides:**
+```
+send_notification(user_id, type, content) → void
+set_notification_preference(user_id, channel, enabled) → void
+get_notification_preferences(user_id) → preferences
+queue_notification(notification) → void
+process_queue() → void
+```
+
+**Consumes:**
+- External: Email provider, future SMS/push
+
+**Internal Components:**
+- Channel adapters (email, webhook, future: SMS)
+- Queue processor
+- Template renderer
+
+**Standalone:** Yes - can run with mock email
+
+---
+
+### SVC-13: Aperture Renderer
+
+**Responsibility:** Transform content for different complexity levels.
+
+**Owns Datastore:** None (stateless)
+
+**Provides:**
+```
+render(content, aperture, user_preferences) → rendered_content
+get_aperture_rules(content_type) → rules
+summarize(content, max_length) → summary
+```
+
+**Consumes:** Nothing (pure transformation)
+
+**Internal Components:**
+- Rule engine
+- Summarizer (template-based initially)
+- Field filter
+
+**Standalone:** Yes - pure function, easy to test
+
+---
+
+## Event Types
+
+All mutations flow through these events:
+
+### Core Events
+
+```
+ContributionCreated {
+  contribution_id: uuid
+  sphere_id: uuid
+  author_id: uuid
+  contribution_type: string
+  layer: artifact | context | perspective | implication
+  content: string
+  content_type: string
+  relates_to: uuid[]
+  created_at: timestamp
+}
+
+ContributionUpdated {
+  contribution_id: uuid
+  author_id: uuid
+  changes: {field: value}
+  updated_at: timestamp
+}
+
+ContributionSuperseded {
+  contribution_id: uuid
+  successor_id: uuid
+  superseded_by: uuid  // user
+  superseded_at: timestamp
+}
+
+EdgeCreated {
+  edge_id: uuid
+  from_node: uuid
+  to_node: uuid
+  edge_type: string
+  created_by: uuid
+  created_at: timestamp
+}
+
+EdgeValidated {
+  edge_id: uuid
+  validator_id: uuid
+  feedback: confirm | reject | nuance
+  nuance_type?: string  // if feedback is nuance
+  validated_at: timestamp
+}
+```
+
+### Sphere Events
+
+```
+SphereCreated {
+  sphere_id: uuid
+  name: string
+  type: string
+  parent_id?: uuid
+  created_by: uuid
+  created_at: timestamp
+}
+
+MemberAdded {
+  sphere_id: uuid
+  user_id: uuid
+  role: string
+  added_by: uuid
+  added_at: timestamp
+}
+
+MemberRemoved {
+  sphere_id: uuid
+  user_id: uuid
+  removed_by: uuid
+  removed_at: timestamp
+}
+```
+
+### Consent Events
+
+```
+ConsentGranted {
+  consent_id: uuid
+  user_id: uuid
+  scope: string
+  data_type: string
+  sphere_id?: uuid
+  granted_at: timestamp
+}
+
+ConsentRevoked {
+  consent_id: uuid
+  user_id: uuid
+  revoked_at: timestamp
+}
+```
+
+### Dispute Events
+
+```
+DisputeRaised {
+  dispute_id: uuid
+  contribution_id: uuid
+  type: factual | interpretive | preference | technical | process
+  description: string
+  raised_by: uuid
+  raised_at: timestamp
+}
+
+DisputeEscalated {
+  dispute_id: uuid
+  from_level: int
+  to_level: int
+  escalated_by: uuid
+  escalated_at: timestamp
+}
+
+DisputeResolved {
+  dispute_id: uuid
+  resolution: string
+  resolved_by: uuid
+  resolved_at: timestamp
+  dissent_recorded: uuid[]  // contribution IDs of dissent
+}
+```
+
+### Audit Events
+
+```
+AccessLogged {
+  user_id: uuid
+  resource_type: string
+  resource_id: uuid
+  operation: read | write | delete
+  timestamp: timestamp
+  context: jsonb
+}
 ```
 
 ---
 
 ## Phase Mapping
 
-### Phase 0: Expert Feedback Collection
+### Phase 0: Expert Feedback
 
-**Goal:** Prove the system works by collecting expert reviews of itself.
+**Required Services:**
+| Service | Scope |
+|---------|-------|
+| Event Store Service | Full |
+| Graph Service | Basic (contributions only) |
+| Projector Service | ContributionCreated, EdgeCreated |
+| Contribution Service | Create only (no edit/supersede) |
+| Query Service | Basic (no caching) |
+| Sphere Service | Single sphere |
+| Attribution Service | Full |
+| Audit Service | Basic logging |
+| Aperture Renderer | Domain-specific views |
 
-#### Required Components
+**Required Datastores:**
+| Datastore | Scope |
+|-----------|-------|
+| DS-1 Event Log | Full |
+| DS-2 Graph Store | Basic schema |
+| DS-3 Relational | users, spheres, memberships |
+| DS-7 Client State | Preferences only |
 
-| Layer | Component | Scope for Phase 0 |
-|-------|-----------|-------------------|
-| Foundation | Event Store | Full (minimal events) |
-| Foundation | Graph Projection | Basic (contributions + feedback) |
-| Foundation | API Layer | Subset (feedback endpoints) |
-| Foundation | Identity Service | Full (SSO + MFA required) |
-| Domain | Contribution Service | Feedback creation only |
-| Domain | Attribution Service | Full |
-| Domain | Sphere Service | Single sphere (the platform itself) |
-| Domain | Audit Service | Basic logging |
-| Rendering | Aperture Renderer | Domain-specific views |
-| Client | Local State Manager | Preferences only |
-| Experience | Expert Review Interface | Full |
-| Experience | Feedback Capture | Full |
-| Experience | Triage Dashboard | Full |
-| Experience | Coverage Report | Full |
-
-#### Not Required for Phase 0
-
-- Full Contribution Service (edit, supersede, multi-type)
-- Query Service (complex traversal, introspection)
-- Consent Service (feedback is explicitly shared)
-- Validation Service (no edge validation yet)
-- Draft Store (feedback is immediate)
-- Personal Data Vault (no personal telemetry yet)
-- BYOAI Connector (not needed)
-- Project Space, Task List, Status Updates, Support Requests
-
----
+**Not Required:**
+- Consent Service (feedback explicitly shared)
+- Validation Service
+- Dispute Service
+- Notifier Service
+- DS-4 Cache
+- DS-5 Blob
+- DS-6 Vault
 
 ### Phase 1: Board Participation
 
-**Goal:** Enable full team collaboration.
+**Additional Services:**
+| Service | Scope |
+|---------|-------|
+| Consent Service | Full |
+| Validation Service | Basic |
+| Dispute Service | Full |
+| Notifier Service | Email only |
 
-#### Additional Components (on top of Phase 0)
+**Additional Datastores:**
+| Datastore | Scope |
+|-----------|-------|
+| DS-4 Cache | Sessions, consent checks |
+| DS-7 Client State | Full (drafts) |
 
-| Layer | Component | Scope for Phase 1 |
-|-------|-----------|-------------------|
-| Foundation | Graph Projection | Full (all node/edge types) |
-| Foundation | API Layer | Full |
-| Foundation | Identity Service | Full (multiple auth methods) |
-| Domain | Contribution Service | Full |
-| Domain | Query Service | Full |
-| Domain | Consent Service | Full |
-| Domain | Sphere Service | Multiple spheres |
-| Domain | Validation Service | Basic |
-| Rendering | Aperture Renderer | All aperture levels |
-| Rendering | Summarizer | Basic (template-based) |
-| Client | Draft Store | Full |
-| Client | Local State Manager | Full |
-| Experience | Project Space | Full |
-| Experience | Task List | Full |
-| Experience | Status Updates | Full |
-| Experience | Support Requests | Full |
-| Experience | Introspection View | Full |
-| Experience | Consent Manager | Full |
+---
 
-#### Deferred Beyond Phase 1
+## Deployment Units
 
-- Personal Data Vault (Phase 2)
-- BYOAI Connector (Phase 2+)
-- Validation Service advanced features (Phase 2)
-- Summarizer ML-based (Phase 2+)
-- Multi-channel input (Phase 2+)
+For Docker Compose, these are the deployable units:
+
+```yaml
+services:
+  # Single database (PostgreSQL with extensions)
+  postgres:
+    # Contains: DS-1 (events), DS-2 (graph via AGE), DS-3 (relational)
+
+  # Optional cache
+  redis:
+    # Contains: DS-4 (cache)
+
+  # Application (monolith for MVP)
+  app:
+    # Contains: All SVC-* services as modules
+    # Can be split later if needed
+
+  # Identity provider (external)
+  # Configured via environment variables
+```
+
+**MVP Approach:** All services run in single process, share database. Split later if needed.
+
+**Service boundaries remain clean** even if deployed together—each service owns its tables/data and exposes clean interfaces.
 
 ---
 
 ## Interface Contracts
 
-These are the critical boundaries between components. Each must be specified before implementation.
+### Contract 1: Event Envelope
 
-### Contract 1: Event Schema
+```typescript
+interface Event {
+  id: string;           // uuid
+  sequence: number;     // global ordering
+  type: string;         // event type name
+  version: number;      // schema version for this type
+  timestamp: string;    // ISO 8601
+  actor_id: string;     // who caused this
+  sphere_id?: string;   // scope
+  payload: object;      // type-specific data
+  metadata?: object;    // tracing, source, etc.
+}
+```
 
-**Between:** All services ↔ Event Store
+### Contract 2: API Response Envelope
 
-**Must Define:**
-- Event envelope format
-- Event type registry
-- Versioning scheme
-- Validation rules
+```typescript
+interface ApiResponse<T> {
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+    details?: object;
+  };
+  meta?: {
+    request_id: string;
+    timestamp: string;
+  };
+}
+```
 
----
+### Contract 3: Graph Query Spec
 
-### Contract 2: Graph Query Protocol
+```typescript
+interface TraversalSpec {
+  start: string;        // node ID
+  direction: 'out' | 'in' | 'both';
+  edge_types?: string[];
+  max_depth: number;
+  filters?: {
+    node_types?: string[];
+    min_confidence?: number;
+    sphere_id?: string;
+  };
+  limit?: number;
+  offset?: number;
+}
+```
 
-**Between:** Query Service ↔ Graph Projection
+### Contract 4: Rendered Content
 
-**Must Define:**
-- Query language/DSL
-- Result format
-- Pagination protocol
-- Error types
-
----
-
-### Contract 3: API Request/Response
-
-**Between:** Clients ↔ API Layer
-
-**Must Define:**
-- Endpoint structure
-- Authentication header format
-- Request validation
-- Response envelope
-- Error format
-
----
-
-### Contract 4: Consent Check Protocol
-
-**Between:** All services ↔ Consent Service
-
-**Must Define:**
-- Check request format
-- Response format (allowed/denied + reason)
-- Caching rules
-- Bulk check support
-
----
-
-### Contract 5: Attribution Record Format
-
-**Between:** Contribution Service ↔ Attribution Service
-
-**Must Define:**
-- Attribution fields
-- Credit preference options
-- Lineage reference format
-
----
-
-### Contract 6: Aperture Transformation Rules
-
-**Between:** Query Service ↔ Aperture Renderer
-
-**Must Define:**
-- Aperture levels
-- Per-content-type rules
-- Field inclusion/exclusion
-- Summarization triggers
+```typescript
+interface RenderedContent {
+  id: string;
+  type: string;
+  aperture: 'simple' | 'standard' | 'detailed';
+  content: {
+    summary?: string;     // always present for simple
+    body: string;         // full content for standard+
+    metadata?: object;    // detailed only
+  };
+  attribution: {
+    author: string;       // formatted per preference
+    timestamp: string;
+    method?: string;      // detailed only
+  };
+  actions: string[];      // available user actions
+}
+```
 
 ---
 
 ## Build Order
 
-Based on dependencies, the logical build order is:
-
-### Stage 1: Foundation (Parallel)
-
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Can build in parallel:                                                     │
-│                                                                             │
-│  • Event Store                                                              │
-│  • Identity Service                                                         │
-│  • API Layer scaffolding                                                    │
-│  • Client Local State Manager                                               │
-│                                                                             │
-│  These have no dependencies on each other.                                  │
-└─────────────────────────────────────────────────────────────────────────────┘
+Stage 1 (Parallel - No Dependencies):
+├── Event Store Service + DS-1
+├── Graph Service + DS-2
+├── Relational schema (DS-3)
+└── Client Local State (DS-7)
+
+Stage 2 (Requires Stage 1):
+├── Projector Service
+├── Sphere Service
+├── Attribution Service
+└── Audit Service
+
+Stage 3 (Requires Stage 2):
+├── Contribution Service
+├── Query Service
+└── Aperture Renderer
+
+Stage 4 (Phase 1):
+├── Consent Service + DS-4
+├── Validation Service
+├── Dispute Service
+└── Notifier Service
+
+Stage 5 (Phase 2+):
+├── Personal Data Vault (DS-6)
+├── BYOAI Connector
+└── Advanced features
 ```
-
-### Stage 2: Core Services (Depends on Stage 1)
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Requires Event Store:                                                      │
-│                                                                             │
-│  • Graph Projection                                                         │
-│  • Sphere Service                                                           │
-│  • Attribution Service                                                      │
-│  • Audit Service                                                            │
-│                                                                             │
-│  These can be built in parallel once Event Store exists.                    │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Stage 3: Domain Services (Depends on Stage 2)
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Requires Graph Projection + Sphere Service:                                │
-│                                                                             │
-│  • Contribution Service                                                     │
-│  • Query Service                                                            │
-│  • Consent Service                                                          │
-│                                                                             │
-│  These can be built in parallel once their dependencies exist.              │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Stage 4: Rendering (Depends on Stage 3)
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Requires Query Service:                                                    │
-│                                                                             │
-│  • Aperture Renderer                                                        │
-│  • Summarizer (basic)                                                       │
-│  • Template Engine                                                          │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Stage 5: Experience (Depends on Stage 4)
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Phase 0 Experiences:                                                       │
-│  • Expert Review Interface                                                  │
-│  • Feedback Capture                                                         │
-│  • Triage Dashboard                                                         │
-│  • Coverage Report                                                          │
-│                                                                             │
-│  Phase 1 Experiences (after Phase 0 gate):                                  │
-│  • Project Space                                                            │
-│  • Task List                                                                │
-│  • Status Updates                                                           │
-│  • Support Requests                                                         │
-│  • Introspection View                                                       │
-│  • Consent Manager                                                          │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Client-Side (Parallel Track)
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Can develop alongside server:                                              │
-│                                                                             │
-│  • Local State Manager (Stage 1)                                            │
-│  • Draft Store (Stage 2)                                                    │
-│  • Personal Data Vault (Phase 2, can start design earlier)                 │
-│  • BYOAI Connector (Phase 2+)                                               │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Open Decisions by Component
-
-### Foundation Layer
-
-| Component | Decision | Impact | When Needed |
-|-----------|----------|--------|-------------|
-| Event Store | Storage backend | Architecture | Stage 1 |
-| Event Store | Event schema format | All services | Stage 1 |
-| Event Store | Partitioning strategy | Scale | Phase 2 |
-| Graph Projection | Storage backend | Query performance | Stage 2 |
-| Graph Projection | Query language | Developer experience | Stage 2 |
-| API Layer | REST vs GraphQL | All clients | Stage 1 |
-| API Layer | Versioning strategy | Long-term compat | Phase 1 |
-| Identity Service | Auth methods | User experience | Stage 1 |
-| Identity Service | Session duration | Security/UX | Stage 1 |
-
-### Domain Layer
-
-| Component | Decision | Impact | When Needed |
-|-----------|----------|--------|-------------|
-| Contribution Service | Type registry | Schema | Stage 3 |
-| Contribution Service | Edit window policy | User experience | Phase 1 |
-| Query Service | Cache strategy | Performance | Phase 1 |
-| Consent Service | Revocation cascade | Data integrity | Phase 1 |
-| Consent Service | Scope granularity | Privacy | Phase 1 |
-| Sphere Service | Role model | Permissions | Stage 2 |
-| Sphere Service | Cross-sphere rules | Data flow | Phase 1 |
-| Attribution Service | Credit formats | Display | Stage 2 |
-| Validation Service | Confidence formula | CCRM semantics | Phase 1 |
-| Audit Service | Retention policy | Compliance | Phase 1 |
-
-### Rendering Layer
-
-| Component | Decision | Impact | When Needed |
-|-----------|----------|--------|-------------|
-| Aperture Renderer | Level definitions | User experience | Stage 4 |
-| Summarizer | Rule vs ML | Quality/complexity | Stage 4 |
-
-### Client Layer
-
-| Component | Decision | Impact | When Needed |
-|-----------|----------|--------|-------------|
-| Local State | Storage mechanism | Browser compat | Stage 1 |
-| Draft Store | Auto-save interval | User experience | Stage 2 |
-| Personal Data Vault | Recovery mechanism | User safety | Phase 2 |
-| BYOAI Connector | Protocol spec | Extensibility | Phase 2+ |
-
----
-
-## Risk by Component
-
-| Component | Risk | Likelihood | Impact | Mitigation |
-|-----------|------|------------|--------|------------|
-| Event Store | Schema design wrong | Medium | High | Prototype early, version events |
-| Graph Projection | Performance at scale | Low (MVP) | Medium | Design for it, defer optimization |
-| Identity Service | Auth UX for target users | Medium | High | Test with real users early |
-| Consent Service | Revocation complexity | Medium | Medium | Start simple, iterate |
-| Aperture Renderer | Summarization quality | Medium | Medium | Template-based first |
-| Personal Data Vault | Crypto implementation bugs | Medium | Critical | Use well-tested libraries |
-| All | Integration complexity | High | High | Define contracts first |
-
----
-
-## Success Metrics by Phase
-
-### Phase 0 Success
-
-- [ ] Event Store accepts and replays events correctly
-- [ ] Graph Projection builds from events
-- [ ] Expert can access domain-specific view without account
-- [ ] Feedback captured with full attribution
-- [ ] Triage dashboard shows all feedback
-- [ ] Coverage report identifies gaps
-- [ ] At least one expert in each domain has reviewed
-
-### Phase 1 Success
-
-- [ ] Full contribution flow works
-- [ ] Query service returns correct, filtered results
-- [ ] Consent decisions respected
-- [ ] Spheres isolate content correctly
-- [ ] Aperture rendering works at all levels
-- [ ] Users across cognitive spectrum can participate
-- [ ] System is self-hostable
-
----
-
-## Next: Implementation Decisions
-
-Before coding begins, the following ADRs should be completed:
-
-1. **ADR-004: Event Schema** - Concrete event types and format
-2. **ADR-005: Graph Storage** - Backend for graph projection
-3. **ADR-006: API Protocol** - REST vs GraphQL, versioning
-4. **ADR-007: Authentication** - Methods, session handling
-5. **ADR-008: Deployment** - Docker Compose configuration
-
-These decisions will lock in the technology choices referenced abstractly in this plan.
