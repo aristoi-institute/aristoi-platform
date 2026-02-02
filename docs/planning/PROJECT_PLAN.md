@@ -1015,6 +1015,116 @@ verify_vault_integrity() → integrity_report
 
 ---
 
+### SVC-16: Data Intake Service (Aristoi Side)
+
+**Responsibility:** Receive shared vault data, decrypt with Aristoi key, integrate into knowledge graph.
+
+**Deployment:** Main application environment (not sequestered)
+
+**Owns Datastore:** DS-3 (intake_jobs table), DS-4 (processing queue)
+
+**Provides:**
+```
+// Receive shared data from vault client
+receive_share(share_bundle) → intake_job_id
+  share_bundle: {
+    user_id: uuid,
+    share_receipt_id: uuid,           // reference to vault-side receipt
+    encrypted_data: bytes,             // encrypted to Aristoi public key
+    scope: {
+      time_range: { start, end },
+      record_types: string[],
+      purpose: string
+    },
+    signature: bytes                   // user's signature on share
+  }
+
+// Processing
+get_intake_status(job_id) → intake_status
+retry_intake(job_id) → void
+cancel_intake(job_id) → void
+
+// Audit
+get_intake_history(user_id) → intake_job[]
+get_intake_summary(sphere_id?) → summary
+```
+
+**Consumes:**
+- Contribution Service (to create contributions from shared data)
+- Graph Service (to integrate into CCRM)
+- Event Store Service (to emit intake events)
+- Consent Service (to verify share is still valid)
+- Aristoi Key Store (private key for decryption)
+
+**Internal Components:**
+- Decryption handler (uses Aristoi private key)
+- Data parser (transforms vault records to contributions)
+- Integration pipeline (routes to appropriate services)
+- Deduplication (don't re-import already-processed data)
+- Quota manager (prevent abuse)
+
+**Flow:**
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         DATA INTAKE FLOW                                     │
+│                                                                             │
+│  1. User shares vault data                                                  │
+│     └─► Vault Client encrypts to Aristoi public key                        │
+│         └─► Sends share_bundle to Data Intake Service                      │
+│                                                                             │
+│  2. Data Intake Service receives bundle                                     │
+│     ├─► Verify user identity                                                │
+│     ├─► Verify share receipt exists in vault                               │
+│     ├─► Verify consent still active                                         │
+│     └─► Queue for processing                                                │
+│                                                                             │
+│  3. Processing pipeline                                                     │
+│     ├─► Decrypt with Aristoi private key                                   │
+│     ├─► Parse vault records                                                 │
+│     ├─► Transform to contributions                                          │
+│     ├─► Deduplicate against existing data                                   │
+│     └─► Route to Contribution Service                                       │
+│                                                                             │
+│  4. Integration                                                              │
+│     ├─► Contribution Service creates nodes                                  │
+│     ├─► Projector updates graph                                             │
+│     ├─► Attribution links to user (per their preference)                   │
+│     └─► Intake job marked complete                                          │
+│                                                                             │
+│  5. Notification                                                             │
+│     └─► User notified: "Your shared data has been integrated"              │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Aristoi Key Management:**
+```
+Aristoi maintains a keypair for receiving shared data:
+├── Public key: Published, clients encrypt shares to this
+├── Private key: Secured, only Data Intake Service has access
+├── Key rotation: Periodic rotation with overlap window
+└── HSM option: Private key in hardware security module (future)
+
+The private key is NOT the same as any user's vault key.
+This is Aristoi's "mailbox" key for receiving shared data.
+```
+
+**Emits Events:**
+- `IntakeReceived`
+- `IntakeProcessed`
+- `IntakeFailed`
+- `IntakeRetried`
+
+**Standalone:** No - requires Contribution Service, Graph Service, Event Store
+
+**Security Constraints:**
+- Private key access is audited
+- All decrypted data is processed in memory (not persisted in plaintext)
+- Processing happens in isolated context
+- Failed/rejected shares are logged but content is not retained
+
+---
+
 ## Data Sovereignty Policies
 
 These policies govern how user data flows between vault, main application, and CCRM.
@@ -1098,20 +1208,34 @@ User Activity
 └─────────────────┘
      │
      │ User chooses to share (explicit action)
+     │ Client decrypts → re-encrypts to Aristoi public key
      │
      ▼
 ┌─────────────────┐
-│  Main Aristoi   │  ← Receives shared data (decrypts with Aristoi key)
-│  Application    │
+│  Data Intake    │  ← Receives share bundle
+│  Service        │  ← Decrypts with Aristoi private key
+│  (SVC-16)       │  ← Parses and validates
 └─────────────────┘
      │
-     │ Contributes to shared understanding
+     │ Transforms to contributions
+     │
+     ▼
+┌─────────────────┐
+│  Contribution   │  ← Creates nodes from shared data
+│  Service        │  ← Links to user (per their credit preference)
+└─────────────────┘
+     │
+     │ Events flow through projector
      │
      ▼
 ┌─────────────────┐
 │  CCRM Graph     │  ← Synthesizes with others' contributions
 │                 │     Identity can be removed; influence persists
 └─────────────────┘
+
+Historical data from 3 years ago?
+Same flow - vault has it all, user shares the time range they want.
+Data Intake Service processes it like any other share.
 ```
 
 ---
@@ -1593,11 +1717,32 @@ Properties:
 - Contextual (feedback attached to artifact)
 ```
 
-### Mobile (Future)
+### Mobile & Tablet
 
-Desktop is priority. Mobile will need separate ADR:
-- iOS: Likely native Swift with WKWebView + native vault wrapper
-- Android: Similar pattern with Kotlin + WebView
+> See **ADR-004** for full platform matrix.
+
+Same web app, different shells. Web browsers run on phones and tablets - this is a solved problem.
+
+```
+Platform Strategy:
+├── SHARED: SvelteKit web app (responsive design)
+│   ├── Phone: Bottom tabs, large touch targets, simpler default aperture
+│   ├── Tablet: Collapsible sidebar, split-view option, touch-friendly
+│   └── Desktop: Full sidebar, keyboard shortcuts, dense tables
+│
+├── DESKTOP: Electron (Chromium + Node.js)
+│   └── Vault client in Node.js (libsodium, keytar)
+│
+├── iOS: Native Swift shell + WKWebView
+│   └── Vault client in Swift (CryptoKit, iOS Keychain, Secure Enclave)
+│
+└── ANDROID: Native Kotlin shell + WebView
+    └── Vault client in Kotlin (Tink, Android Keystore, StrongBox)
+```
+
+**Why not just PWA?** No Keychain access, unreliable offline, Argon2id slow in JS.
+
+**Tablets are the sweet spot** for many Aristoi users - large enough for complex content, touch-friendly, portable for support contexts.
 
 ---
 
@@ -1644,12 +1789,20 @@ Stage 3 (Phase 1):
 ├── Dispute Service
 └── Notifier Service
 
-Stage 4 (Phase 2 - Separate Deployment Track):
+Stage 4 (Phase 2 - Three Parallel Tracks):
 ├── CLIENT:
 │   └── Vault Client Library (SVC-15) + DS-7a
 │       ├── Key derivation (Argon2id)
 │       ├── Encryption/decryption (XChaCha20-Poly1305)
 │       └── Share protocol (X25519)
+│
+├── MAIN APP:
+│   └── Data Intake Service (SVC-16)
+│       ├── Aristoi keypair management
+│       ├── Share bundle receiver
+│       ├── Decryption pipeline
+│       ├── Data parser/transformer
+│       └── Integration with Contribution Service
 │
 └── SEQUESTERED VAULT: [SEPARATE ENVIRONMENT]
     ├── Vault Service (SVC-14) + DS-6
@@ -1663,4 +1816,5 @@ Notes:
 - Client and Server tracks proceed in parallel
 - Stage 4 vault is a SEPARATE deployment from Stages 0-3
 - The vault must be built, deployed, and operated as an isolated system
+- Data Intake Service lives in MAIN APP but only activates when vault is ready
 ```

@@ -342,20 +342,113 @@ const mainWindow = new BrowserWindow({
 | React Native | Not designed for desktop; web/desktop hybrid awkward |
 | Flutter Desktop | Less mature for desktop; Dart ecosystem smaller |
 
-## Future Considerations
+## Mobile & Tablet Strategy
 
-### Mobile
+### Core Principle: Same Web App, Different Shells
 
-This ADR covers desktop. Mobile will need a separate decision:
+Web browsers run on phones and tablets. This is a solved problem.
 
-- iOS: Likely React Native or native Swift (WKWebView + native vault)
-- Android: Similar options
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         PLATFORM MATRIX                                      │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                     SHARED: SvelteKit Web App                        │   │
+│  │  • Same codebase                                                     │   │
+│  │  • Responsive design (adapts to screen size)                        │   │
+│  │  • Touch-friendly on mobile, precise on desktop                     │   │
+│  │  • Same Lucia Auth, same API                                        │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                    │                                        │
+│        ┌───────────────────────────┼───────────────────────────┐           │
+│        │                           │                           │           │
+│        ▼                           ▼                           ▼           │
+│  ┌───────────────┐         ┌───────────────┐         ┌───────────────┐    │
+│  │   DESKTOP     │         │   TABLET      │         │   PHONE       │    │
+│  │               │         │               │         │               │    │
+│  │  Electron     │         │  iOS/Android  │         │  iOS/Android  │    │
+│  │  (Chromium)   │         │  Native Shell │         │  Native Shell │    │
+│  │               │         │  + WKWebView/ │         │  + WKWebView/ │    │
+│  │  Vault in     │         │  WebView      │         │  WebView      │    │
+│  │  Node.js      │         │               │         │               │    │
+│  │               │         │  Vault in     │         │  Vault in     │    │
+│  │               │         │  Swift/Kotlin │         │  Swift/Kotlin │    │
+│  └───────────────┘         └───────────────┘         └───────────────┘    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
 
-The SvelteKit web app can be embedded in mobile WebViews with native vault wrappers.
+### Responsive Design: "Feel Different" on Each Device
 
-### Tauri Migration
+The web app adapts its presentation - not its data or logic:
 
-If Tauri's accessibility story improves significantly (consistent screen reader support across platforms), we could consider migration. The architecture (web app + native vault operations) would transfer.
+| Aspect | Phone | Tablet | Desktop |
+|--------|-------|--------|---------|
+| Navigation | Bottom tabs, hamburger | Sidebar (collapsible) | Full sidebar |
+| Lists | Full-width cards | Grid or list toggle | Dense tables available |
+| Input | Large touch targets | Stylus-friendly | Keyboard shortcuts |
+| Aperture | Default simpler | User choice | Full detail available |
+| External content | Opens in-app browser | Split view option | Secondary BrowserView |
+
+### Mobile Native Shell
+
+Same architecture as Electron, adapted to mobile constraints:
+
+```
+iOS (Swift):
+├── Native shell (UIKit/SwiftUI)
+├── WKWebView for SvelteKit app
+├── Vault client in native Swift
+│   ├── Keychain integration (native iOS Keychain)
+│   ├── CryptoKit for encryption (or libsodium.swift)
+│   └── Secure Enclave for key storage (where available)
+├── Push notifications (APNs)
+└── Share extension (optional)
+
+Android (Kotlin):
+├── Native shell (Jetpack Compose or Views)
+├── WebView for SvelteKit app
+├── Vault client in native Kotlin
+│   ├── Android Keystore
+│   ├── Tink or libsodium for encryption
+│   └── StrongBox (where available)
+├── Push notifications (FCM)
+└── Share intent handler (optional)
+```
+
+### Why Not Just PWA?
+
+PWAs work, but:
+
+| PWA Limitation | Native Shell Solution |
+|----------------|----------------------|
+| No Keychain access | Native Keychain/Keystore |
+| Unreliable offline | Full offline via native storage |
+| No background sync | Native background tasks |
+| Push requires server key | Native APNs/FCM integration |
+| Argon2id may be slow in JS | Native crypto is faster |
+
+### Mobile Build Considerations
+
+- **Code sharing**: Vault client logic can be shared via Rust + FFI (optional)
+- **Testing**: Same web app means one e2e suite for web, platform-specific for native
+- **Updates**: Web app updates instantly, native shell updates via app stores
+- **Accessibility**: iOS VoiceOver and Android TalkBack are mature
+
+### Tablet-Specific UX
+
+Tablets are the sweet spot for many Aristoi users:
+
+- Large enough for complex content
+- Touch-friendly (no mouse precision required)
+- Portable for support contexts
+- Split-view for reference + input
+
+The web app should shine on tablets - not feel like a stretched phone app.
+
+## Tauri Migration (Future Option)
+
+If Tauri's accessibility story improves significantly (consistent screen reader support across platforms), we could consider migration for desktop. The architecture (web app + native vault operations) would transfer cleanly.
 
 ## Decision
 
