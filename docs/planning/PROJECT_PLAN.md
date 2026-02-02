@@ -1468,76 +1468,121 @@ interface RenderedContent {
 
 ## Client Application Architecture
 
-The core user experience is a **native application** (not a website). The app embeds web views for flexibility.
+> See **ADR-004** for full analysis and decision rationale.
 
-### Why Native App
+The core user experience is a **native application** wrapping an embedded browser (Chromium via Electron). This provides battle-tested auth patterns, consistent accessibility, and secure vault operations.
+
+### Decision: Electron
+
+**Why Electron:**
+- Browser auth is the most battle-tested pattern in existence (billions of users, OAuth/OIDC)
+- Chromium provides best-in-class accessibility across all platforms (consistent screen reader support)
+- Powers security-critical apps: 1Password, Bitwarden, VS Code, Slack
+- Full Node.js API for vault operations (libsodium, keychain access)
+- Auth "just works" - it's a real browser
+
+**Why Not Tauri (for now):**
+- Accessibility varies by platform WebView (deal-breaker for Aristoi)
+- Different browser engines per platform (WebKit/Chromium/WebKit2GTK)
+- Testing matrix more complex
+
+### Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                         NATIVE APP MODEL                                    │
+│                        Electron Main Process                                 │
 │                                                                             │
 │  ┌───────────────────────────────────────────────────────────────────────┐ │
-│  │                     NATIVE APP SHELL                                   │ │
-│  │                                                                        │ │
-│  │  • Authentication flow (linked to system keychain)                    │ │
-│  │  • Vault client library (key derivation, encryption)                  │ │
-│  │  • Offline support                                                     │ │
-│  │  • Push notifications                                                  │ │
-│  │  • Hardware key integration                                            │ │
-│  │  • Secure storage                                                      │ │
+│  │                     Vault Client Library                               │ │
+│  │  • Key derivation (Argon2id via libsodium)                            │ │
+│  │  • Encryption/Decryption (XChaCha20-Poly1305)                         │ │
+│  │  • System keychain integration (node-keytar)                          │ │
+│  │  • Secure memory handling                                              │ │
 │  └───────────────────────────────────────────────────────────────────────┘ │
-│                              │                                              │
 │  ┌───────────────────────────────────────────────────────────────────────┐ │
-│  │                     EMBEDDED WEB VIEWS                                 │ │
-│  │                                                                        │ │
-│  │  Primary Interface:                                                    │ │
-│  │  • Main Aristoi web app (rendered in WebView)                         │ │
-│  │  • SSO auth passed from native shell                                  │ │
-│  │  • JavaScript bridge to vault client library                          │ │
-│  │                                                                        │ │
-│  │  Ad-Hoc Content:                                                       │ │
-│  │  • "Give feedback on this web implementation" → embedded browser      │ │
-│  │  • "Review this GitHub repo" → embedded browser                        │ │
-│  │  • External tools/demos → sandboxed webview                           │ │
-│  │                                                                        │ │
+│  │                     Auth Bridge                                        │ │
+│  │  • Session management (Lucia Auth cookies)                            │ │
+│  │  • OAuth flow coordination                                             │ │
+│  │  • Push notification handling                                          │ │
 │  └───────────────────────────────────────────────────────────────────────┘ │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     Native Integration                                 │ │
+│  │  • File system access (offline storage)                               │ │
+│  │  • Hardware key support (future)                                       │ │
+│  │  • Auto-updates (electron-updater)                                     │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                         IPC (contextBridge)
+                                    │
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      Electron Renderer Process                               │
 │                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     Primary WebView: Aristoi Web App                   │ │
+│  │  • SvelteKit application (from ADR-001)                               │ │
+│  │  • Tailwind CSS + Bits UI                                             │ │
+│  │  • Lucia Auth sessions                                                 │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     Secondary WebViews (Sandboxed)                     │ │
+│  │  • External prototypes for review                                      │ │
+│  │  • GitHub repos                                                        │ │
+│  │  • Third-party tools                                                   │ │
+│  │  • No access to Aristoi credentials                                    │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Benefits
+### Security Configuration
 
-| Benefit | Description |
-|---------|-------------|
-| **Secure key storage** | Vault passphrase/keys can use OS keychain, hardware enclaves |
-| **Offline capability** | App works offline; syncs when connected |
-| **Auth integration** | SSO/MFA flows work reliably across platforms |
-| **Embedded feedback** | "Here's a prototype, give feedback" → embedded in-context |
-| **Solved problems** | Electron, Tauri, React Native WebView are mature |
+```javascript
+// Electron security settings (main process)
+const mainWindow = new BrowserWindow({
+  webPreferences: {
+    nodeIntegration: false,        // No Node.js in renderer
+    contextIsolation: true,        // Isolate preload scripts
+    sandbox: true,                 // Sandbox renderer process
+    webviewTag: false,             // Disable <webview> (use BrowserView)
+    enableRemoteModule: false,     // Disable remote module
+  }
+});
+```
 
-### Implementation Approach
+### Key Dependencies
+
+| Purpose | Package |
+|---------|---------|
+| Framework | electron (v28+) |
+| Build | electron-forge |
+| Keychain | keytar |
+| Crypto | libsodium-wrappers |
+| Updates | electron-updater |
+| A11y testing | @axe-core/playwright |
+
+### Development Workflow
 
 ```
-MVP:
-  - Electron or Tauri wrapper around web app
-  - Vault client library in native process (not WebView)
-  - Web app renders in main WebView
-  - JavaScript bridge for vault operations
+Development Mode:
+  Electron shell → loads http://localhost:5173 (SvelteKit dev)
+  • Hot reload on web changes
+  • Can test web app in browser too
 
-Later:
-  - Platform-native UI where it matters (auth, notifications)
-  - Progressive enhancement of web components
-  - Mobile apps (React Native or platform-native)
+Production Build:
+  Electron shell → bundles built SvelteKit static files
+  • macOS: .dmg (signed, notarized)
+  • Windows: .exe installer (signed)
+  • Linux: .AppImage, .deb, .rpm
 ```
 
 ### Ad-Hoc Web Content
 
-The app can embed arbitrary web content for feedback/review purposes:
+The app can embed arbitrary web content for feedback/review:
 
 ```
 User flow:
 1. "Can you review this prototype we built?"
-2. App loads URL in sandboxed WebView
+2. App loads URL in sandboxed BrowserView
 3. User interacts with prototype
 4. User creates feedback contribution (captured by Aristoi app)
 5. Feedback links to specific URL/version reviewed
@@ -1545,49 +1590,77 @@ User flow:
 Properties:
 - Sandboxed (can't access Aristoi credentials)
 - Recorded (we know what was being reviewed)
-- Contextual (feedback is attached to artifact)
+- Contextual (feedback attached to artifact)
 ```
+
+### Mobile (Future)
+
+Desktop is priority. Mobile will need separate ADR:
+- iOS: Likely native Swift with WKWebView + native vault wrapper
+- Android: Similar pattern with Kotlin + WebView
 
 ---
 
 ## Build Order
 
 ```
-Stage 1 (Parallel - No Dependencies):
-├── Event Store Service + DS-1
-├── Graph Service + DS-2
-├── Relational schema (DS-3)
-└── Client Local State (DS-7)
+Stage 0 (Parallel Foundation - No Dependencies):
+├── CLIENT TRACK:
+│   ├── Electron shell scaffolding (electron-forge)
+│   ├── Security configuration (sandbox, context isolation)
+│   ├── Build pipeline (macOS, Windows, Linux)
+│   └── Dev mode: load localhost:5173
+│
+└── SERVER TRACK:
+    ├── Event Store Service + DS-1
+    ├── Graph Service + DS-2
+    ├── Relational schema (DS-3)
+    └── Client Local State (DS-7)
+
+Stage 1 (Requires Stage 0):
+├── CLIENT:
+│   ├── Auth bridge (Lucia session handling)
+│   ├── Keychain integration (node-keytar)
+│   └── Secondary WebView for external content
+│
+└── SERVER:
+    ├── Projector Service
+    ├── Sphere Service
+    ├── Attribution Service
+    └── Audit Service
 
 Stage 2 (Requires Stage 1):
-├── Projector Service
-├── Sphere Service
-├── Attribution Service
-└── Audit Service
+├── CLIENT:
+│   └── IPC API for web app ↔ native bridge
+│
+└── SERVER:
+    ├── Contribution Service
+    ├── Query Service
+    └── Aperture Renderer
 
-Stage 3 (Requires Stage 2):
-├── Contribution Service
-├── Query Service
-└── Aperture Renderer
-
-Stage 4 (Phase 1):
+Stage 3 (Phase 1):
 ├── Consent Service + DS-4
 ├── Validation Service
 ├── Dispute Service
 └── Notifier Service
 
-Stage 5 (Phase 2 - Separate Deployment Track):
-├── Vault Service (SVC-14) + DS-6 [SEPARATE ENVIRONMENT]
-│   ├── Vault API
-│   ├── Vault PostgreSQL (separate instance)
-│   ├── Vault deployment pipeline
-│   └── Vault monitoring
-├── Vault Client Library (SVC-15) + DS-7a
-│   ├── Key derivation
-│   ├── Encryption/decryption
-│   └── Share protocol
-└── BYOAI Connector (can use vault for data)
+Stage 4 (Phase 2 - Separate Deployment Track):
+├── CLIENT:
+│   └── Vault Client Library (SVC-15) + DS-7a
+│       ├── Key derivation (Argon2id)
+│       ├── Encryption/decryption (XChaCha20-Poly1305)
+│       └── Share protocol (X25519)
+│
+└── SEQUESTERED VAULT: [SEPARATE ENVIRONMENT]
+    ├── Vault Service (SVC-14) + DS-6
+    │   ├── Vault API
+    │   ├── Vault PostgreSQL (separate instance)
+    │   ├── Vault deployment pipeline
+    │   └── Vault monitoring
+    └── BYOAI Connector (can use vault for data)
 
-Note: Stage 5 is a SEPARATE deployment from Stages 1-4.
-The vault must be built, deployed, and operated as an isolated system.
+Notes:
+- Client and Server tracks proceed in parallel
+- Stage 4 vault is a SEPARATE deployment from Stages 0-3
+- The vault must be built, deployed, and operated as an isolated system
 ```
