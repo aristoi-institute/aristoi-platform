@@ -50,6 +50,8 @@ We explicitly do NOT optimize for massive scale. If we need to handle 10,000 con
 
 **Estimated Infrastructure Total: $7-47/month**
 
+→ [Datastore architecture](planning/PROJECT_PLAN.md#datastore-architecture) | [Technology stack](strategic/decisions/ADR-001-technology-stack.md)
+
 ### AI/LLM Costs (If Used)
 
 The platform may use LLMs for:
@@ -66,6 +68,8 @@ The platform may use LLMs for:
 **BYOAI principle:** Users can connect their own AI keys for personal features, shifting cost to them if they prefer.
 
 **Estimated AI Total: $5-150/month** (highly variable)
+
+→ [Aperture renderer service](planning/PROJECT_PLAN.md#svc-13-aperture-renderer) | [Tool composition strategy](strategic/decisions/ADR-002-tool-composition.md)
 
 ### Third-Party Services
 
@@ -143,11 +147,13 @@ Explicit choices that avoid costs:
 | **CDN** | Low traffic, mostly authenticated users |
 | **Kubernetes** | Overkill; simple container deployment |
 
+→ [Technology stack choices](strategic/decisions/ADR-001-technology-stack.md) | [Tool composition](strategic/decisions/ADR-002-tool-composition.md)
+
 ---
 
 ## When to Revisit This Estimate
 
-- [ ] After technology stack is finalized (ADR-001)
+- [ ] After technology stack is finalized ([ADR-001](strategic/decisions/ADR-001-technology-stack.md))
 - [ ] After Phase 0 pilot with real usage data
 - [ ] After any decision that changes AI integration scope
 - [ ] Quarterly, to update with actual observed costs

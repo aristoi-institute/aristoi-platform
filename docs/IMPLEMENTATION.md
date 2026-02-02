@@ -30,7 +30,7 @@ For what's coming next, see [PROJECT_PLAN.md](planning/PROJECT_PLAN.md).
 
 ## Decisions Made
 
-### Client Application (ADR-004)
+### Client Application ([ADR-004](strategic/decisions/ADR-004-client-application.md))
 
 | Decision | Choice | Values Served |
 |----------|--------|---------------|
@@ -41,7 +41,9 @@ For what's coming next, see [PROJECT_PLAN.md](planning/PROJECT_PLAN.md).
 
 **Why Electron over Tauri:** Chromium has consistent accessibility across all platforms. Tauri uses system webviews which vary in screen reader support.
 
-### Technology Stack (ADR-001)
+→ [Full decision record](strategic/decisions/ADR-004-client-application.md) | [Platform matrix](strategic/decisions/ADR-004-client-application.md#platform-matrix)
+
+### Technology Stack ([ADR-001](strategic/decisions/ADR-001-technology-stack.md))
 
 | Component | Choice | Values Served |
 |-----------|--------|---------------|
@@ -51,6 +53,8 @@ For what's coming next, see [PROJECT_PLAN.md](planning/PROJECT_PLAN.md).
 | Database | **PostgreSQL** | Proven, Legibility |
 | ORM | **Drizzle** | Type-safe, Lightweight |
 | Auth | **Lucia Auth** | Simplicity, Control |
+
+→ [Full decision record](strategic/decisions/ADR-001-technology-stack.md) | [Tool composition strategy](strategic/decisions/ADR-002-tool-composition.md)
 
 ### Data Architecture
 
@@ -62,6 +66,8 @@ For what's coming next, see [PROJECT_PLAN.md](planning/PROJECT_PLAN.md).
 | Key-Value (DS-4) | Session cache, rate limiting | Redis or PostgreSQL |
 | Document/Blob (DS-5) | Attachments, exports | S3-compatible |
 | Encrypted Vault (DS-6) | User-controlled data | Client-side encryption, sequestered |
+
+→ [Full datastore specs](planning/PROJECT_PLAN.md#datastore-architecture) | [Backend architecture options](strategic/decisions/ADR-003-architecture-options.md)
 
 ### Vault Architecture
 
@@ -82,6 +88,8 @@ Vault Client Library:
 ```
 
 **Values served:** Data Sovereignty, Red Lines, Security as Dignity, Legibility
+
+→ [Vault conceptual model](context/PERSONAL_DATA_VAULT.md) | [Consent model](context/CONSENT_AND_DATA_SOVEREIGNTY.md) | [Service specs](planning/PROJECT_PLAN.md#svc-14-vault-service)
 
 ### Session Design
 
@@ -166,6 +174,8 @@ LEGIBILITY CLUSTER (Legibility + Security + Data Sovereignty)
 | SVC-14: Vault Service | Encrypted blob storage | Specified |
 | SVC-15: Vault Client Library | Client-side encryption | Specified |
 | SVC-16: Data Intake | Receive shared vault data | Specified |
+
+→ [Full service specifications](planning/PROJECT_PLAN.md#standalone-services)
 
 ---
 

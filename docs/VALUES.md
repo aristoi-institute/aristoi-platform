@@ -15,6 +15,8 @@ For how these values are implemented, see [IMPLEMENTATION.md](IMPLEMENTATION.md)
 
 **The test:** Are we designing *with* people who have IDD, or *for* them?
 
+→ [How we implement this](IMPLEMENTATION.md#accessibility-cluster) | [Client application decision](strategic/decisions/ADR-004-client-application.md)
+
 ---
 
 ## 2. Prosthetics, Not Oracles
@@ -22,6 +24,8 @@ For how these values are implemented, see [IMPLEMENTATION.md](IMPLEMENTATION.md)
 > We build cognitive prosthetics (scaffolds that augment agency) rather than oracles (black boxes that replace cognition). The human remains in control. The tool extends capability without extracting autonomy.
 
 **The test:** Does this feature help the person think, or does it think for them?
+
+→ [How we implement this](IMPLEMENTATION.md#value--implementation-mapping) | [Complexity apertures](context/TECHNICAL_CONSTRAINTS.md)
 
 ---
 
@@ -41,6 +45,8 @@ The tool creates space for the person to step forward by allowing support people
 
 **The test:** Can this feature fade into the background when not needed?
 
+→ [How we implement this](IMPLEMENTATION.md#session-cluster) | [Bounded sessions spec](planning/PROJECT_PLAN.md)
+
 ---
 
 ## 5. The Red Lines
@@ -56,6 +62,8 @@ These are hard stops. We do not build:
 | **Data grabs** | Centralized storage of sensitive data without explicit, affirmative, revocable consent |
 
 **The test:** If it would be creepy in a group home, it's creepy here.
+
+→ [How we enforce this](IMPLEMENTATION.md#vault-cluster) | [Vault architecture](context/PERSONAL_DATA_VAULT.md)
 
 ---
 
@@ -73,6 +81,8 @@ Consent must be:
 
 **The test:** Can the user see, control, and delete their data at any time?
 
+→ [How we implement this](IMPLEMENTATION.md#vault-cluster) | [Consent model](context/CONSENT_AND_DATA_SOVEREIGNTY.md) | [Vault spec](context/PERSONAL_DATA_VAULT.md)
+
 ---
 
 ## 7. Separation of Concerns
@@ -83,6 +93,8 @@ Same information can render as detailed document, simple summary, audio, chat, o
 
 **The test:** Can we change how something looks without changing what it means?
 
+→ [How we implement this](IMPLEMENTATION.md#architecture-overview) | [Client architecture](strategic/decisions/ADR-004-client-application.md)
+
 ---
 
 ## 8. Legibility & Introspectability
@@ -91,6 +103,8 @@ Same information can render as detailed document, simple summary, audio, chat, o
 
 **The test:** Can someone understand what the system is doing and why?
 
+→ [How we implement this](IMPLEMENTATION.md#legibility-cluster) | [Event sourcing](planning/PROJECT_PLAN.md)
+
 ---
 
 ## 9. Security as Dignity
@@ -98,6 +112,8 @@ Same information can render as detailed document, simple summary, audio, chat, o
 > Security is a dignity issue. We're handling personal data from vulnerable populations. One breach destroys trust.
 
 **The test:** Would we be comfortable if this person's data were our own family's?
+
+→ [How we implement this](IMPLEMENTATION.md#vault-cluster) | [Security config](strategic/decisions/ADR-004-client-application.md)
 
 ---
 
@@ -111,6 +127,8 @@ Same information can render as detailed document, simple summary, audio, chat, o
 
 **The test:** Could someone fork this and run it themselves?
 
+→ [How we implement this](IMPLEMENTATION.md#decisions-made) | [Technology stack](strategic/decisions/ADR-001-technology-stack.md) | [Tool composition](strategic/decisions/ADR-002-tool-composition.md)
+
 ---
 
 ## 11. Honest Over Impressive
@@ -119,6 +137,8 @@ Same information can render as detailed document, simple summary, audio, chat, o
 
 **The test:** Is this feature genuinely useful, or does it just look impressive?
 
+→ [How we implement this](IMPLEMENTATION.md#session-cluster)
+
 ---
 
 ## 12. Task-Complete Quiescence
@@ -126,6 +146,8 @@ Same information can render as detailed document, simple summary, audio, chat, o
 > When your work is done, the tool is done with you. No engagement loops, no manufactured activity, no feeds to scroll. The tool respects your time by releasing you.
 
 **The test:** Does this feature let people leave when they're done?
+
+→ [How we implement this](IMPLEMENTATION.md#session-cluster) | [Bounded sessions](planning/PROJECT_PLAN.md)
 
 ---
 
