@@ -1129,6 +1129,61 @@ This is Aristoi's "mailbox" key for receiving shared data.
 
 These policies govern how user data flows between vault, main application, and CCRM.
 
+### Bounded Sessions (V1 Design Principle)
+
+Sessions have endings. This is intentional.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         SESSION DESIGN                                       │
+│                                                                             │
+│  V1 sessions are bounded:                                                   │
+│  • Requests have defined durations (review this agenda item)                │
+│  • Access is time-scoped (board meeting prep, feedback period)             │
+│  • Some can be open-ended, but most are not                                │
+│                                                                             │
+│  This is a V1 limitation of our use cases, not a platform constraint.       │
+│  Board participation, expert feedback - these have natural boundaries.      │
+│  Future uses may have different session models.                             │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**What we allow:**
+
+| Allowed | Not Allowed |
+|---------|-------------|
+| Bounded work sessions | Forever scrolling |
+| Play (if we build something fun) | Mindless engagement |
+| Return to complete unfinished tasks | Manufactured urgency |
+| Deep focus when needed | Notification harassment |
+
+**Task-Complete Quiescence:**
+
+When you're done, the tool is done with you.
+
+- No "while you're here..." suggestions
+- No engagement loops
+- No feeds to scroll
+- No metrics optimizing for time-on-platform
+
+There are plenty of other tools for that. We're not competing with social media.
+
+**Session types in V1:**
+
+| Session Type | Duration | Example |
+|--------------|----------|---------|
+| Review request | Hours to days | "Review this agenda item before the meeting" |
+| Feedback period | Days to weeks | "Give feedback on this proposal" |
+| Meeting participation | Bounded by meeting | "The board meeting is in progress" |
+| Ongoing project | Open-ended | "You're a member of this project" (rare in V1) |
+
+**Session endings trigger:**
+- End-of-session consent prompt (see below)
+- Summary of what was accomplished
+- Clear indication: "You're done for now"
+- Option to schedule return if needed
+
 ### Historical Opt-In Sharing
 
 Users can share data retroactively. Trust builds over time.
