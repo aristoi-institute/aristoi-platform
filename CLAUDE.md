@@ -169,13 +169,16 @@ People with IDD must be involved in every phase. Simulated or assumed user needs
 ### 6. Simple Script > Complex Tool
 If a simple solution works better than a complex one, ship the simple one. Measure success by friction removed, not by sophistication.
 
-### 7. Honest Over Impressive
+### 7. Pragmatism Over Purity
+If an iframe works, is secure, and doesn't violate constraints—use the iframe. We're not precious about elegance. Working code that serves users beats architecturally pure code that doesn't ship. "Inelegant" is not a reason to reject a solution.
+
+### 8. Honest Over Impressive
 Design for service, not impression. No theater of intelligence. No features that exist to seem smart rather than be useful.
 
-### 8. Task-Complete Quiescence
+### 9. Task-Complete Quiescence
 When your work is done, the tool is done with you. No engagement loops, no manufactured activity, no feeds to scroll. The tool respects your time by releasing you.
 
-### 9. The Playtest Aesthetic (Slay the Spire / Balatro Model)
+### 10. The Playtest Aesthetic (Slay the Spire / Balatro Model)
 
 The first thing this tool will be used to build is itself. The users are collaborators, not QA.
 
