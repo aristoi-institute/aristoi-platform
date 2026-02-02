@@ -203,43 +203,72 @@ See: ADR-001, ADR-002, ADR-004
 
 ---
 
-## Current Architecture Summary
+## The Mapping (Many-to-Many)
+
+Values and implementations have a many-to-many relationship. One decision serves multiple values; one value requires multiple decisions.
+
+### Technical Decisions → Values Served
+
+| Technical Decision | Values It Serves |
+|-------------------|------------------|
+| **Vault Architecture** (SVC-14, 15, DS-6) | Data Sovereignty, Red Lines, Security as Dignity, Legibility |
+| **Sequestered Deployment** | Red Lines, Data Sovereignty, Security as Dignity |
+| **Electron** (ADR-004) | Accessibility First, Security as Dignity, Separation of Concerns |
+| **End-of-Session Consent Prompt** | Data Sovereignty, Tools Grow Quieter, Honest Over Impressive |
+| **Bounded Sessions** | Tools Grow Quieter, Honest Over Impressive, Prosthetics Not Oracles |
+| **Aperture Renderer** (SVC-13) | Prosthetics Not Oracles, Accessibility First, Separation of Concerns |
+| **Event Sourcing** (DS-1) | Legibility, Data Sovereignty, Security as Dignity |
+| **Two-Layer Architecture** | Separation of Concerns, Prosthetics Not Oracles, Accessibility First |
+| **Historical Opt-In Sharing** | Data Sovereignty, Tools Grow Quieter, Honest Over Impressive |
+| **Native Keychain Integration** | Security as Dignity, Data Sovereignty |
+| **Responsive Design** | Accessibility First, Separation of Concerns |
+| **Data Intake Service** (SVC-16) | Data Sovereignty, Legibility |
+
+### Values → Technical Decisions Required
+
+| Value | Decisions That Implement It |
+|-------|----------------------------|
+| **Disability is Expertise** | Electron, Responsive Design, Aperture Renderer, Tablets |
+| **Prosthetics Not Oracles** | Aperture Renderer, Bounded Sessions, Two-Layer Architecture, BYOAI |
+| **Tools Grow Quieter** | Bounded Sessions, End-of-Session Prompt, Historical Opt-In |
+| **Red Lines** | Sequestered Vault, Zero-Knowledge Design, Audit Logging |
+| **Data Sovereignty** | Vault Architecture, Historical Opt-In, Consent Prompt, Event Sourcing, Data Intake |
+| **Separation of Concerns** | Two-Layer Architecture, Electron, Responsive Design, Aperture Renderer |
+| **Legibility** | Event Sourcing, Audit Service, Share History, Vault Audit Logs |
+| **Security as Dignity** | Vault Encryption, Keychain, Sequestered Deployment, Electron Security |
+| **Open Source** | SvelteKit, PostgreSQL, Electron, libsodium |
+| **Honest Over Impressive** | Bounded Sessions, No Engagement Loops, End-of-Session Prompt |
+
+### Architectural Clusters
+
+Some technical decisions cluster together because they serve overlapping values:
 
 ```
-VALUES                          TECHNICAL IMPLEMENTATION
-──────                          ────────────────────────
+VAULT CLUSTER (Data Sovereignty + Red Lines + Security + Legibility)
+├── Vault Service (SVC-14)
+├── Vault Client Library (SVC-15)
+├── Sequestered Deployment
+├── Client-Side Encryption
+├── Historical Opt-In
+└── Data Intake Service (SVC-16)
 
-Data Sovereignty         ──────► Vault (SVC-14, SVC-15, DS-6)
-                                 ├── Zero-knowledge server
-                                 ├── Client-side encryption
-                                 └── Historical opt-in sharing
+SESSION CLUSTER (Tools Grow Quieter + Honest + Prosthetics)
+├── Bounded Sessions
+├── End-of-Session Consent Prompt
+├── Task-Complete Quiescence
+└── No Engagement Loops
 
-Red Lines (No Surveillance) ───► Sequestered deployment
-                                 ├── Separate environment
-                                 ├── No shared resources
-                                 └── Audit everything
+ACCESSIBILITY CLUSTER (Disability is Expertise + Separation + Prosthetics)
+├── Electron (consistent Chromium a11y)
+├── Responsive Design
+├── Aperture Renderer
+└── Tablet-First Mobile UX
 
-Prosthetics Not Oracles  ──────► Aperture Renderer (SVC-13)
-                                 ├── Multiple complexity levels
-                                 └── User chooses, not system
-
-Tools Grow Quieter       ──────► Bounded Sessions
-                                 ├── Sessions have endings
-                                 ├── Task-complete quiescence
-                                 └── No engagement loops
-
-Accessibility First      ──────► Electron (ADR-004)
-                                 ├── Consistent Chromium a11y
-                                 ├── Screen reader support
-                                 └── Tablet-friendly
-
-Separation of Concerns   ──────► Two-layer architecture
-                                 ├── Swappable experience layer
-                                 └── Stable data layer
-
-Legibility               ──────► Event sourcing + Audit Service
-                                 ├── All mutations logged
-                                 └── Access history visible
+LEGIBILITY CLUSTER (Legibility + Security + Data Sovereignty)
+├── Event Sourcing (DS-1)
+├── Audit Service (SVC-10)
+├── Share History
+└── Access Logging
 ```
 
 ---
