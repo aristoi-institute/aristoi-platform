@@ -470,16 +470,71 @@ Purpose:
 When user revokes sharing:
 
 1. Future data stops being shared immediately
-2. Already-shared data is NOT deleted from Aristoi
-   (We promised research continuity, data integrity)
-3. User's audit log shows exactly what was shared and when
-4. User can see "Share #47: Jan 1 - Mar 15, usage patterns, research purpose"
+2. User's audit log shows exactly what was shared and when
+3. User can see "Share #47: Jan 1 - Mar 15, usage patterns, research purpose"
 
-Why not delete on revoke?
-- Research integrity requires stable datasets
-- User already consented to that specific share
-- Revocation means "stop NEW sharing," not "rewrite history"
-- If user wants deletion: separate GDPR-style request (we comply)
+Revocation = "stop NEW sharing"
+```
+
+### Deletion Model (Separate from Revocation)
+
+```
+When user requests DELETION (GDPR-style "right to erasure"):
+
+What we CAN and WILL delete:
+├── Your vault data (all encrypted blobs)
+├── Your account and profile
+├── Your raw contributions (with attribution removed)
+├── Your personal identifiers
+├── Data ABOUT you
+└── Direct records of your activity
+
+What we CANNOT and WON'T delete:
+├── Knowledge the system learned FROM you
+├── Aggregate patterns your data contributed to
+├── Decisions that were influenced by your input
+├── CCRM nodes that synthesized your contributions with others
+├── The fact that "someone" contributed to a conclusion
+└── Downstream effects of your participation
+```
+
+**The honest line:**
+
+We will remove **you** from the system. We will not give back **what we learned**.
+
+If your feedback helped us discover a security vulnerability, that discovery persists. If your usage patterns contributed to an aggregate understanding, that understanding persists. If your contribution was synthesized into a CCRM node that others built upon, the synthesis persists (though your attribution is removed).
+
+**Why this is the line:**
+
+1. **Technically feasible** - We can delete your records. We cannot unwind influence on derived knowledge.
+2. **Ethically defensible** - You consented to contribute to shared understanding. The understanding is now shared.
+3. **Practically necessary** - Allowing "un-learning" would let any single user destabilize the knowledge graph.
+4. **Honest** - We tell you this upfront. No pretense that deletion erases influence.
+
+**Analogy:** You can withdraw from a research study. We delete your individual data. But the conclusions of the study (which your data contributed to) remain published. You can't "un-discover" a finding.
+
+```
+User's choice at deletion:
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                                                             │
+│  "I want to leave the system"                                              │
+│                                                                             │
+│  We will:                                                                   │
+│  ✓ Delete all your personal data                                           │
+│  ✓ Remove your identity from contributions                                 │
+│  ✓ Remove your access                                                      │
+│  ✓ Stop any ongoing shares                                                 │
+│                                                                             │
+│  We won't:                                                                  │
+│  ✗ Unwind decisions your input influenced                                  │
+│  ✗ Remove knowledge derived from your contributions                        │
+│  ✗ Delete aggregate patterns you contributed to                            │
+│                                                                             │
+│  This is the deal. Is it acceptable?                                       │
+│                                                                             │
+│  [Yes, delete my account]    [No, I'll stay]    [Tell me more]            │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Implementation Notes
