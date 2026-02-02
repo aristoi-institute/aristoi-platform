@@ -247,40 +247,106 @@ consent_records (
 
 ---
 
-#### DS-6: Client Encrypted Vault
+#### DS-6: Vault Encrypted Blob Store
 
-**Type:** Client-side encrypted IndexedDB
+**Type:** Sequestered encrypted blob storage (server-side, separate deployment)
 
 **Stores:**
-- User telemetry (private by default)
-- Activity metadata
-- Local audit log
-- Anything user wants to keep private
+- User telemetry (encrypted, user-keyed)
+- Activity metadata (encrypted)
+- Personal audit log (encrypted)
+- Anything user wants to keep private (encrypted)
 
 **Properties:**
-- Encrypted at rest with user-derived key
-- Per-record encryption
-- User holds only key
-- Server never sees plaintext
+- **Separately deployed** from main application
+- **Zero-knowledge**: Server stores only encrypted blobs, never has keys
+- **User-controlled**: Only user holds decryption keys (on their devices)
+- **Aristoi-maintained**: We orchestrate, update, fix the service
+- **Aristoi-inaccessible**: We cryptographically cannot read the data
 
-**Schema (client-side):**
+**Architecture (Signal model):**
 ```
-vault_records (
-  id: text PRIMARY KEY,
-  encrypted_data: ArrayBuffer,      -- XChaCha20-Poly1305
-  nonce: ArrayBuffer,               -- unique per record
-  epoch: int,                       -- key rotation epoch
-  created_at: int,                  -- timestamp
-  record_type: text                 -- unencrypted, for filtering
-)
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         VAULT SERVICE (Sequestered)                          │
+│                                                                             │
+│  Separately deployed environment - no shared resources with main app        │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                        Vault API                                       │ │
+│  │                                                                        │ │
+│  │  • Accepts: user_id + encrypted_blob + metadata                       │ │
+│  │  • Returns: encrypted_blob                                            │ │
+│  │  • Never: plaintext, keys, decryption operations                      │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                    │                                        │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     Encrypted Blob Store                               │ │
+│  │                                                                        │ │
+│  │  vault_records (                                                       │ │
+│  │    id: uuid PRIMARY KEY,                                               │ │
+│  │    user_id: uuid NOT NULL,              -- owner                       │ │
+│  │    encrypted_data: bytea NOT NULL,      -- XChaCha20-Poly1305          │ │
+│  │    nonce: bytea NOT NULL,               -- unique per record           │ │
+│  │    epoch: int NOT NULL,                 -- key rotation epoch          │ │
+│  │    record_type: text,                   -- unencrypted, for filtering  │ │
+│  │    created_at: timestamptz,                                            │ │
+│  │    expires_at: timestamptz              -- optional TTL                │ │
+│  │  )                                                                     │ │
+│  │                                                                        │ │
+│  │  -- Index by user for retrieval                                        │ │
+│  │  CREATE INDEX vault_user_idx ON vault_records (user_id);               │ │
+│  │  -- Index by type for filtered retrieval                               │ │
+│  │  CREATE INDEX vault_type_idx ON vault_records (user_id, record_type);  │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 
-vault_metadata (
-  key: text PRIMARY KEY,
-  value: text
-)
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              CLIENT SIDE                                     │
+│                                                                             │
+│  Key material lives here - never leaves user's device(s)                    │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     Vault Client Library                               │ │
+│  │                                                                        │ │
+│  │  • Derives keys from user secret (Argon2id)                           │ │
+│  │  • Encrypts before send (XChaCha20-Poly1305)                          │ │
+│  │  • Decrypts after receive                                              │ │
+│  │  • Manages key rotation epochs                                         │ │
+│  │  • Handles share protocol (X25519 ephemeral keys)                     │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+│  ┌───────────────────────────────────────────────────────────────────────┐ │
+│  │                     Local Key Cache (IndexedDB)                        │ │
+│  │                                                                        │ │
+│  │  • Encrypted with device-specific key                                  │ │
+│  │  • Enables offline access to previously-fetched records               │ │
+│  │  • Cleared on logout                                                   │ │
+│  └───────────────────────────────────────────────────────────────────────┘ │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Implementation:** IndexedDB + libsodium.js
+**What Aristoi can do:**
+- Deploy, update, patch the vault service
+- Monitor health, performance, capacity
+- Back up encrypted blobs (still encrypted)
+- Respond to user deletion requests (delete blobs)
+
+**What Aristoi cannot do:**
+- Read any vault content
+- Decrypt any blob
+- Access key material
+- Correlate activity across users (beyond metadata)
+
+**Separation requirements:**
+- Separate deployment environment (different container/VM/account)
+- No shared database with main application
+- No shared secrets/credentials with main application
+- Minimal API surface (store, retrieve, delete, list)
+- Audit log of all access (including by Aristoi operators)
+
+**Implementation:** Separate Docker service, own PostgreSQL instance, own network segment
 
 ---
 
@@ -307,9 +373,13 @@ vault_metadata (
 
 Each service is a standalone module with clear boundaries.
 
+**Two deployment environments:**
+1. **Main Application** - All domain and infrastructure services
+2. **Vault Service** - Sequestered, separately deployed, zero-knowledge
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────┐
-│                                    SERVICES                                          │
+│                           MAIN APPLICATION ENVIRONMENT                               │
 │                                                                                      │
 │  ┌─────────────────────────────────────────────────────────────────────────────────┐│
 │  │                              GATEWAY LAYER                                       ││
@@ -357,6 +427,53 @@ Each service is a standalone module with clear boundaries.
 │  │  │   replay      │  │   execution   │  │ • Rebuild     │  │   SMS, etc.   │   ││
 │  │  └───────────────┘  └───────────────┘  └───────────────┘  └───────────────┘   ││
 │  └─────────────────────────────────────────────────────────────────────────────────┘│
+│                                                                                      │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+
+                              ║ Network boundary ║
+
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                       VAULT SERVICE (Sequestered Environment)                        │
+│                                                                                      │
+│  Separately deployed. No shared resources. Zero-knowledge.                          │
+│  Aristoi maintains but cannot access data.                                          │
+│                                                                                      │
+│  ┌───────────────┐     ┌───────────────────────────────────────────────────────┐   │
+│  │  Vault API    │     │              Encrypted Blob Store (DS-6)              │   │
+│  │               │────►│                                                        │   │
+│  │ • store()     │     │  Only stores encrypted blobs. Never has keys.         │   │
+│  │ • retrieve()  │     │  Cannot decrypt. Cannot read content.                 │   │
+│  │ • delete()    │     │                                                        │   │
+│  │ • list()      │     │  Own PostgreSQL instance. Own backups.                │   │
+│  └───────────────┘     └───────────────────────────────────────────────────────┘   │
+│                                                                                      │
+│  Audit: Every access logged, including by Aristoi operators                         │
+│                                                                                      │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+
+                              ║ User's device ║
+
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                              CLIENT (User Device)                                    │
+│                                                                                      │
+│  ┌───────────────────────────────────────────────────────────────────────────────┐ │
+│  │                         Vault Client Library                                   │ │
+│  │                                                                                │ │
+│  │  Key material lives HERE - never leaves.                                      │ │
+│  │  • Derives keys from user secret (Argon2id, 1GB)                              │ │
+│  │  • Encrypts BEFORE sending to vault service                                   │ │
+│  │  • Decrypts AFTER receiving from vault service                                │ │
+│  │  • Vault service only ever sees encrypted blobs                               │ │
+│  └───────────────────────────────────────────────────────────────────────────────┘ │
+│                                                                                      │
+│  ┌───────────────┐  ┌───────────────┐                                              │
+│  │ Local Key     │  │ Local State   │                                              │
+│  │ Cache (DS-7a) │  │ (DS-7b)       │                                              │
+│  │               │  │               │                                              │
+│  │ Encrypted     │  │ Preferences   │                                              │
+│  │ with device   │  │ Drafts        │                                              │
+│  │ key           │  │ UI state      │                                              │
+│  └───────────────┘  └───────────────┘                                              │
 │                                                                                      │
 └─────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -778,6 +895,107 @@ summarize(content, max_length) → summary
 
 ---
 
+### SVC-14: Vault Service (Sequestered)
+
+**Responsibility:** Store and retrieve encrypted user data. Zero-knowledge architecture.
+
+**Deployment:** Separately deployed environment. No shared resources with main application.
+
+**Owns Datastore:** DS-6 (Vault Encrypted Blob Store) - own PostgreSQL instance
+
+**Provides:**
+```
+store(user_id, encrypted_blob, metadata) → record_id
+retrieve(user_id, record_id) → encrypted_blob
+retrieve_all(user_id, filters?) → encrypted_blob[]
+delete(user_id, record_id) → void
+delete_all(user_id) → void  // for account deletion
+list(user_id, filters?) → record_metadata[]
+```
+
+**Consumes:**
+- Identity provider (for user authentication)
+- Nothing else - intentionally isolated
+
+**Does NOT have access to:**
+- Main application database
+- Event log
+- Graph store
+- Any decryption keys
+- Plaintext content
+
+**Internal Components:**
+- Blob storage manager
+- Access control (user can only access own blobs)
+- Audit logger (all access logged, including operator access)
+- Quota manager (storage limits per user)
+
+**Standalone:** Yes - must be standalone. That's the point.
+
+**API Constraints:**
+- No query by content (content is encrypted)
+- No aggregation across users
+- No bulk export of multiple users' data
+- Minimal metadata exposed (type, timestamp, size)
+
+**Operator Access:**
+- Can view metadata (not content)
+- Can run maintenance operations
+- Can delete on user request
+- Cannot decrypt
+- All access logged
+
+**Separation Checklist:**
+- [ ] Separate Docker Compose file
+- [ ] Separate PostgreSQL instance
+- [ ] Separate network segment
+- [ ] No shared secrets with main app
+- [ ] Separate deployment pipeline
+- [ ] Separate backup process (still encrypted)
+- [ ] Audit log of all operations
+
+---
+
+### SVC-15: Vault Client Library (Client-Side)
+
+**Responsibility:** Encrypt before sending, decrypt after receiving. Key management.
+
+**Deployment:** Runs in user's browser/device
+
+**Owns Datastore:** DS-7a (Local Key Cache)
+
+**Provides:**
+```
+initialize(user_secret) → vault_client
+store(record) → record_id
+retrieve(record_id) → plaintext_record
+retrieve_all(filters?) → plaintext_record[]
+share(record_ids, recipient_public_key) → share_envelope
+rotate_keys() → void
+export_backup() → encrypted_backup_bundle
+import_backup(backup_bundle, user_secret) → void
+```
+
+**Consumes:**
+- Vault Service (SVC-14) - for storage
+- libsodium.js - for cryptography
+
+**Key Material (never leaves client):**
+- Master key (derived from user secret via Argon2id)
+- Epoch keys (derived from master key via HKDF)
+- Per-record keys (derived from epoch key)
+
+**Internal Components:**
+- Key derivation (Argon2id, HKDF-BLAKE3)
+- Encryption (XChaCha20-Poly1305)
+- Share protocol (X25519 ephemeral keys)
+- Local cache manager
+- Epoch rotation handler
+
+**Standalone:** Yes - can test with mock vault service
+
+---
+
 ## Event Types
 
 All mutations flow through these events:
@@ -950,6 +1168,7 @@ AccessLogged {
 - Validation Service
 - Dispute Service
 - Notifier Service
+- Vault Service (no personal telemetry in Phase 0)
 - DS-4 Cache
 - DS-5 Blob
 - DS-6 Vault
@@ -970,11 +1189,31 @@ AccessLogged {
 | DS-4 Cache | Sessions, consent checks |
 | DS-7 Client State | Full (drafts) |
 
+**Still Not Required:**
+- Vault Service (Phase 2)
+- DS-6 Vault (Phase 2)
+
+### Phase 2: Personal Data Vault
+
+**Additional Services:**
+| Service | Scope |
+|---------|-------|
+| Vault Service (SVC-14) | Full - separately deployed |
+| Vault Client Library (SVC-15) | Full |
+
+**Additional Datastores:**
+| Datastore | Scope |
+|-----------|-------|
+| DS-6 Vault Store | Full - separate PostgreSQL |
+| DS-7a Local Key Cache | Full |
+
 ---
 
 ## Deployment Units
 
-For Docker Compose, these are the deployable units:
+**Two separate deployment environments:**
+
+### Main Application (docker-compose.yml)
 
 ```yaml
 services:
@@ -988,12 +1227,42 @@ services:
 
   # Application (monolith for MVP)
   app:
-    # Contains: All SVC-* services as modules
+    # Contains: All SVC-1 through SVC-13 services as modules
     # Can be split later if needed
 
   # Identity provider (external)
   # Configured via environment variables
 ```
+
+### Vault Service (docker-compose.vault.yml) - SEPARATE DEPLOYMENT
+
+```yaml
+# This runs in a separate environment
+# No shared networks, secrets, or resources with main app
+
+services:
+  # Vault's own database
+  vault-postgres:
+    # Contains: DS-6 (encrypted blobs only)
+    # Separate instance, separate credentials
+    # Separate backup process
+
+  # Vault API service
+  vault:
+    # Contains: SVC-14 only
+    # Minimal API: store, retrieve, delete, list
+    # All access logged
+    # Cannot decrypt anything
+    # No connection to main app database
+```
+
+**Separation enforced by:**
+- Separate Docker Compose files
+- Separate deployment pipelines
+- Separate secrets management
+- Network isolation (vault only reachable via API)
+- Separate monitoring/alerting
+- Separate on-call rotation (if applicable)
 
 **MVP Approach:** All services run in single process, share database. Split later if needed.
 
@@ -1103,8 +1372,18 @@ Stage 4 (Phase 1):
 ├── Dispute Service
 └── Notifier Service
 
-Stage 5 (Phase 2+):
-├── Personal Data Vault (DS-6)
-├── BYOAI Connector
-└── Advanced features
+Stage 5 (Phase 2 - Separate Deployment Track):
+├── Vault Service (SVC-14) + DS-6 [SEPARATE ENVIRONMENT]
+│   ├── Vault API
+│   ├── Vault PostgreSQL (separate instance)
+│   ├── Vault deployment pipeline
+│   └── Vault monitoring
+├── Vault Client Library (SVC-15) + DS-7a
+│   ├── Key derivation
+│   ├── Encryption/decryption
+│   └── Share protocol
+└── BYOAI Connector (can use vault for data)
+
+Note: Stage 5 is a SEPARATE deployment from Stages 1-4.
+The vault must be built, deployed, and operated as an isolated system.
 ```

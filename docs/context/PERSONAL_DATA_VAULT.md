@@ -2,9 +2,43 @@
 
 ## Purpose
 
-All activity data and telemetry from any Aristoi experience flows to the user's **Personal Data Vault** FIRST. The user—and only the user—controls this data. Sharing with Aristoi is explicit, auditable, and opt-in.
+All activity data and telemetry from any Aristoi experience flows to the user's **Personal Data Vault** FIRST. The user—and only the user—controls this data. Sharing with the main Aristoi application is explicit, auditable, and opt-in.
 
 This is not a feature. It is a constraint on the entire system architecture.
+
+---
+
+## Architecture: The Signal Model
+
+The vault is a **separately deployed service** that Aristoi operates but **cannot access**.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        What Aristoi CAN do:                                  │
+│                                                                             │
+│  • Deploy and update the vault service                                      │
+│  • Fix bugs and security issues                                             │
+│  • Monitor service health and performance                                   │
+│  • Back up encrypted blobs (still encrypted)                               │
+│  • Delete data on user request                                              │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        What Aristoi CANNOT do:                               │
+│                                                                             │
+│  • Read any vault content (ever)                                            │
+│  • Decrypt any blob (no keys)                                               │
+│  • Access key material (client-side only)                                   │
+│  • Correlate user activity across accounts                                  │
+│  • Comply with decryption orders (technically impossible)                  │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**This is not a policy choice. It is a cryptographic guarantee.**
+
+The vault service runs in a separate deployment environment with no shared resources, secrets, or database access with the main application. Key material never exists on any Aristoi-controlled server.
 
 ---
 
@@ -16,8 +50,8 @@ Before specifying crypto, we define what we're defending against:
 
 | Adversary | Capability | What We Defend |
 |-----------|------------|----------------|
-| **Aristoi (honest)** | Server access, code deployment | Cannot read vault data even if we wanted to |
-| **Aristoi (compromised)** | Server access, malicious code push | Vault data remains encrypted; code signing prevents silent updates |
+| **Aristoi (honest)** | Vault server access, code deployment | Cannot read vault data even if we wanted to |
+| **Aristoi (compromised)** | Vault server access, malicious code push | Vault data remains encrypted; code signing prevents silent updates |
 | **Aristoi insider** | Database access, logs | Zero knowledge: we never see plaintext or keys |
 | **Network attacker** | MITM, traffic analysis | End-to-end encryption; metadata padding |
 | **Device thief** | Physical device access | Encrypted at rest; key derived from user secret |
@@ -35,35 +69,90 @@ Before specifying crypto, we define what we're defending against:
 
 ---
 
+## Deployment Architecture
+
+The vault is a **separate system** from the main Aristoi application:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          MAIN ARISTOI DEPLOYMENT                            │
+│                                                                             │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
+│  │   Web App   │  │ API Gateway │  │   CCRM DB   │  │  Event Log  │        │
+│  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────┘        │
+│                                                                             │
+│  Shared secrets, databases, network access                                 │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                     │
+                                     │ HTTPS only
+                                     │ No shared resources
+                                     │
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     SEQUESTERED VAULT DEPLOYMENT                            │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                     VAULT SERVICE (SVC-14)                          │   │
+│  │                                                                     │   │
+│  │  • PUT /blobs/{user_id}/{blob_id} — store encrypted blob           │   │
+│  │  • GET /blobs/{user_id}/{blob_id} — retrieve encrypted blob        │   │
+│  │  • DELETE /blobs/{user_id}/{blob_id} — delete encrypted blob       │   │
+│  │  • GET /blobs/{user_id} — list blob IDs (not contents)             │   │
+│  │                                                                     │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                              │                                              │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                    ENCRYPTED BLOB STORAGE (DS-6)                    │   │
+│  │                                                                     │   │
+│  │  • Encrypted blobs only (no plaintext ever)                        │   │
+│  │  • User ID → list of blob IDs                                      │   │
+│  │  • No key material stored                                          │   │
+│  │  • Separate database, separate credentials                         │   │
+│  │                                                                     │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  Separate docker-compose, separate secrets, separate network               │
+│  No access to main application databases or services                       │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## Core Invariants
 
 These are non-negotiable:
 
-### 1. Data Lands Locally First
+### 1. Client-Side Encryption Only
 ```
-User Activity → Encrypt with User Key → Local Vault → (optional) Share
+User Activity → Encrypt on Client (user key) → Vault Server (ciphertext only)
                         ↑
-                Never goes to Aristoi server first
+            Key material NEVER leaves client
 ```
 
+Key derivation happens on the user's device. The vault server only ever sees encrypted blobs.
+
 ### 2. User Holds the Keys
-- Encryption keys derived from user-controlled secrets
+- Encryption keys derived from user-controlled secrets on their device
+- Vault server stores ciphertext but has no keys
 - Aristoi does not have keys, cannot recover keys, cannot compel recovery
 - Key loss = data loss (this is a feature)
 
 ### 3. Sharing is Explicit Action
-- No automatic sharing, no opt-out (must be opt-in)
-- Every share requires affirmative user action
-- Sharing uses zero-knowledge protocol (Aristoi receives data, not keys)
+- No automatic sharing to the main Aristoi application (opt-in)
+- Every share from vault to main app requires affirmative user action
+- Sharing uses zero-knowledge protocol (main app receives data, not keys)
 
-### 4. Sharing is Auditable
-- Every share event cryptographically logged
-- Audit log is part of the vault, tamper-evident
+### 4. Everything is Auditable
+- Every vault operation logged client-side
+- Audit log is encrypted and stored in vault
+- Client can verify vault integrity at any time
 
 ### 5. No Backdoors
 - Open source, reproducible builds, third-party audits
 - Cryptographic proof we cannot access data
 - No key escrow, no recovery keys, no admin override
+- Vault service is stateless except for blob storage
 
 ---
 
@@ -347,37 +436,43 @@ For users who want stronger authentication:
 
 ---
 
-## Multi-Device Sync
+## Multi-Device Access
 
-If user wants vault on multiple devices:
+Since the vault is server-side, multiple devices can access the same vault:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                         MULTI-DEVICE SYNC                                   │
+│                         MULTI-DEVICE ACCESS                                 │
 │                                                                             │
-│  Approach: Device-to-device encrypted sync (no server plaintext)           │
+│  Model: Server-side vault, client-side encryption                          │
 │                                                                             │
-│  Device Pairing:                                                            │
-│  1. New device generates keypair                                            │
-│  2. User authenticates on new device (passphrase + optional HW key)        │
-│  3. New device displays pairing code (derived from public key)             │
-│  4. User enters pairing code on existing device                            │
-│  5. Existing device encrypts vault export to new device's public key       │
-│  6. Transfer via:                                                           │
-│     - Local network (peer-to-peer)                                         │
-│     - Aristoi relay (encrypted, we can't read)                             │
-│     - User's cloud storage                                                  │
+│  Each device:                                                               │
+│  1. User authenticates to Aristoi (SSO + MFA)                              │
+│  2. User enters vault passphrase (+ optional HW key)                       │
+│  3. Client derives keys locally from passphrase                            │
+│  4. Client connects to vault server, fetches encrypted blobs               │
+│  5. Client decrypts locally                                                │
 │                                                                             │
-│  Ongoing Sync:                                                              │
-│  - Devices exchange encrypted deltas                                        │
-│  - Conflict resolution: last-write-wins or manual                          │
-│  - Each device has full copy (no server-side storage required)            │
+│  Key Material:                                                              │
+│  - Same passphrase → same derived keys on any device                       │
+│  - Passphrase never sent to any server                                     │
+│  - Each device derives keys independently                                  │
 │                                                                             │
-│  Aristoi-Hosted Relay (Optional):                                          │
-│  - We provide encrypted blob storage                                        │
-│  - E2E encrypted: we see ciphertext only                                   │
-│  - User can delete anytime                                                  │
-│  - We cannot read, modify, or selectively delete                           │
+│  Device-Specific Features:                                                  │
+│  - Hardware key binding (optional): master key wrapped by device HW key   │
+│  - If hardware key used, that device can't access vault without it        │
+│  - Passphrase-only devices still work (just less secure)                  │
+│                                                                             │
+│  Conflict Resolution:                                                       │
+│  - Vault stores immutable encrypted records                                │
+│  - New records get new IDs (no overwrites)                                 │
+│  - Client maintains local index of records                                 │
+│  - Merge on sync: union of all records, newest metadata wins              │
+│                                                                             │
+│  Offline Support:                                                           │
+│  - Client can cache encrypted blobs locally                                │
+│  - New records queue for upload when back online                           │
+│  - Sync is eventually consistent                                           │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -389,21 +484,29 @@ If user wants vault on multiple devices:
 ### Libraries
 
 ```
-Primary: libsodium (via libsodium.js for web)
-  - XChaCha20-Poly1305: crypto_aead_xchacha20poly1305_ietf_*
-  - X25519: crypto_box_*
-  - Ed25519: crypto_sign_*
-  - Argon2id: crypto_pwhash_*
-  - Random: randombytes_buf
-  - Constant-time comparison: sodium_memcmp
+Vault Client Library (SVC-15):
+  Primary: libsodium (via libsodium.js for web)
+    - XChaCha20-Poly1305: crypto_aead_xchacha20poly1305_ietf_*
+    - X25519: crypto_box_*
+    - Ed25519: crypto_sign_*
+    - Argon2id: crypto_pwhash_*
+    - Random: randombytes_buf
+    - Constant-time comparison: sodium_memcmp
 
-Supplementary:
-  - BLAKE3: via @noble/hashes or official WASM
-  - HKDF: crypto_kdf_* in libsodium or @noble/hashes
+  Supplementary:
+    - BLAKE3: via @noble/hashes or official WASM
+    - HKDF: crypto_kdf_* in libsodium or @noble/hashes
 
-Storage:
-  - IndexedDB for web
-  - SQLCipher for native (mobile/desktop)
+  Client-side cache (optional):
+    - IndexedDB for web (encrypted blobs only)
+    - SQLite for native apps (encrypted blobs only)
+    - Cache is expendable (vault server is source of truth)
+
+Vault Service (SVC-14):
+  - Simple blob storage API
+  - PostgreSQL or object storage for encrypted blobs
+  - No crypto operations (blobs are opaque)
+  - Minimal dependencies (small attack surface)
 ```
 
 ### Argon2id Parameters
@@ -515,33 +618,64 @@ We commit to:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                                USER DEVICE                                  │
+│                              USER DEVICE                                    │
 │                                                                             │
-│  Activity ──► Collect ──► Encrypt (user key) ──► Vault (local)            │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  Activity ──► Collect ──► Encrypt (user key) ──► Store to Vault     │   │
+│  │                                                        │            │   │
+│  │                                                        ▼            │   │
+│  │                                                  ┌──────────┐       │   │
+│  │                                                  │  Client  │       │   │
+│  │                                                  │  Library │       │   │
+│  │                                                  └──────────┘       │   │
+│  │                                                        │            │   │
+│  └────────────────────────────────────────────────────────│────────────┘   │
+│                                                           │                 │
+│  Key material stays here ▲                                │ Encrypted blob  │
+│                          │                                ▼                 │
+└──────────────────────────│──────────────────────────────────────────────────┘
+                           │
+┌──────────────────────────│──────────────────────────────────────────────────┐
+│                SEQUESTERED VAULT SERVICE                  │                 │
+│                                                           │                 │
+│  Receives: encrypted blob only                            │                 │
+│  Stores: encrypted blob (cannot decrypt)                  ▼                 │
+│  Returns: encrypted blob on request           ┌───────────────────┐        │
+│                                               │  Encrypted Blob   │        │
+│  Never has:                                   │     Storage       │        │
+│  - Key material                               └───────────────────┘        │
+│  - Plaintext data                                                          │
+│  - Ability to read content                                                 │
 │                                                                             │
-│                                     │                                       │
-│                          User chooses to share                              │
-│                                     │                                       │
-│                                     ▼                                       │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+User chooses to share with main Aristoi app:
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              USER DEVICE                                    │
 │                                                                             │
-│  Decrypt (local) ──► Encrypt (to Aristoi pubkey) ──► Send                 │
-│         │                                               │                   │
-│         └──► Log to audit ◄─────────────────────────────┘                  │
+│  1. Fetch encrypted blob from vault server                                 │
+│  2. Decrypt locally with user key                                          │
+│  3. User selects data to share                                             │
+│  4. Re-encrypt to Aristoi public key                                       │
+│  5. Send to main Aristoi application                                       │
+│  6. Log share event to vault (encrypted)                                   │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
                                       │
                                       ▼
                         ┌───────────────────────────┐
-                        │     ARISTOI SERVER        │
+                        │  MAIN ARISTOI APPLICATION │
                         │                           │
                         │  Receives:                │
-                        │  - Ciphertext (can decrypt│
-                        │    with our private key)  │
+                        │  - Shared data (can       │
+                        │    decrypt with our key)  │
                         │                           │
                         │  Never has:               │
                         │  - User vault keys        │
                         │  - Unshared data          │
-                        │  - Ability to compel more │
+                        │  - Direct vault access    │
                         └───────────────────────────┘
 ```
 
@@ -549,8 +683,25 @@ We commit to:
 
 ## Open Questions
 
-1. **Plausible deniability** - Hidden volumes? Duress passwords?
-2. **Quantum resistance** - Migrate to post-quantum when standards mature?
-3. **Secure enclaves** - Use TEE where available (SGX, TrustZone)?
-4. **Key ceremonies** - How do we generate and protect Aristoi's keys?
-5. **Revocation** - If Aristoi private key is compromised, how do we rotate?
+### Sequestered Architecture Questions
+
+1. **Deployment isolation** - How isolated does the vault deployment need to be? Separate VPC? Separate cloud account? Different provider?
+2. **Access controls** - Who can deploy to the vault service? How do we prevent Aristoi operators from adding logging that captures data?
+3. **Audit of vault service** - How do we prove the vault service is running the audited code? Reproducible builds + attestation?
+4. **Backup strategy** - How do we back up encrypted blobs without gaining the ability to exfiltrate them?
+5. **Disaster recovery** - If vault service goes down, what's the recovery process? How do we test it?
+6. **Cost allocation** - How do we handle storage costs for users with large vaults without creating billing relationships that leak usage patterns?
+
+### Cryptographic Questions
+
+7. **Plausible deniability** - Hidden volumes? Duress passwords?
+8. **Quantum resistance** - Migrate to post-quantum when standards mature?
+9. **Secure enclaves** - Use TEE where available (SGX, TrustZone)?
+10. **Key ceremonies** - How do we generate and protect Aristoi's sharing keys?
+11. **Revocation** - If Aristoi private key is compromised, how do we rotate?
+
+### User Experience Questions
+
+12. **Passphrase recovery** - User forgets passphrase = data loss. Is this acceptable? Do we offer any recovery path?
+13. **Support access** - Support person helping user can see screen. Do we need a "support mode" that's more opaque?
+14. **Vault visibility** - Should users be able to see what's in their vault easily, or is the opaque blob model acceptable?
