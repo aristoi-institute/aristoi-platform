@@ -5,6 +5,8 @@
 
 This document specifies datastore types and standalone service boundaries without prescribing specific vendor tools.
 
+> **Companion document:** This technical roadmap exists in productive tension with [VALUES_AND_IMPLEMENTATION.md](../VALUES_AND_IMPLEMENTATION.md), which maps the same work from a values-first perspective. The technical plan grounds values in implementation reality; the values document prevents technical drift from purpose. Both views are necessary—they keep each other honest.
+
 ---
 
 ## Datastore Architecture

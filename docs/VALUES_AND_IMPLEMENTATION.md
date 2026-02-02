@@ -291,3 +291,9 @@ LEGIBILITY CLUSTER (Legibility + Security + Data Sovereignty)
 **When making a technical decision:** Show which value it implements. The technical docs are "how we achieve [value]."
 
 **When something feels wrong:** Check it against the red lines. If it would be creepy in a group home, it's creepy here.
+
+---
+
+## Companion Document
+
+This values-first view exists in productive tension with [PROJECT_PLAN.md](planning/PROJECT_PLAN.md), which maps the same work from a technical roadmap perspective. The values document prevents technical drift from purpose; the technical plan grounds values in implementation reality. Both views are necessary—they keep each other honest.
