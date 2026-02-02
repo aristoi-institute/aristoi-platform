@@ -27,6 +27,7 @@ Foundational documents that define *what we're building and why*. These evolve s
 | `CONTRIBUTION_SYSTEM.md` | How input flows into the CCRM (5-stage flow) | Active |
 | `QUERY_SYSTEM.md` | How information comes out, introspection rights | Active |
 | `CONSENT_AND_DATA_SOVEREIGNTY.md` | Consent model, data ownership principles | Active |
+| `DISPUTE_RESOLUTION.md` | How disagreements are surfaced, processed, and resolved | Active |
 | `PERSONAL_DATA_VAULT.md` | Encrypted user-controlled telemetry store | Active |
 | `TECHNICAL_CONSTRAINTS.md` | Technical requirements and constraints | Active |
 | `principles/` | Core design principles | Active |
