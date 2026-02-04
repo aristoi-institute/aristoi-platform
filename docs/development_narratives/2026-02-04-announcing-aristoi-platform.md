@@ -117,4 +117,4 @@ Start with the [README](https://github.com/aristoi-institute/aristoi-platform/bl
 
 ---
 
-*The Aristoi Institute works on tools and approaches that support people with intellectual and developmental disabilities in living self-directed lives.*
+*The Aristoi Institute works on tools and approaches that support people with intellectual and developmental disabilities in living self-directed lives. If you find value in this work and want to support its continued development, you can [contribute here](https://www.aristoi.institute/support).*
