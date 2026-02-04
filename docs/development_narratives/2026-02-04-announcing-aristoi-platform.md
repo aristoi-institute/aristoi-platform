@@ -42,6 +42,8 @@ This requirement shapes everything else. The [data layer stores information sema
 
 We're calling our documentation approach "values-driven systems engineering," which sounds more impressive than it is. The idea is simple: every technical decision should trace back to a stated value, and every stated value should have concrete technical implementations. If you can't draw the line in both directions, something's wrong.
 
+(There's a saying we keep coming back to: "The more beautiful your documentation, the more beautiful your product." Yes, we know how that sounds. We're not apologizing.)
+
 We've seen too many projects where the principles live in one document and the architecture lives in another and they slowly drift apart until the readme says "privacy-first" and the codebase is logging everything to a third-party analytics service. The point of being annoyingly explicit about the linkage is to make that drift harder.
 
 The [documentation](https://github.com/aristoi-institute/aristoi-platform/blob/main/docs/README.md) is organized around four core documents that exist in tension with each other:
