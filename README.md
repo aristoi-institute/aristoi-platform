@@ -188,7 +188,7 @@ This project is in early formation. The first users are collaborators in buildin
 
 ## License
 
-Open source (specific license TBD). The Aristoi Institute defaults to permissive OSS licenses as part of the Commons Approach.
+[AGPL-3.0](LICENSE). You can use, modify, and distribute this code freely. If you run a modified version as a network service, you must make the source available to users. See the [full license](LICENSE) for details.
 
 ---
 
